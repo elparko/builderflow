@@ -1,0 +1,24 @@
+{
+  "name": "builderflow",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Agent-forward end-to-end 3D design, slicing, printing, and oversight workbench for Elegoo Centauri 2",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=@builderflow/core && npm run build --workspace=@builderflow/daemon && npm run build --workspace=@builderflow/web",
+    "build:core": "npm run build --workspace=@builderflow/core",
+    "build:daemon": "npm run build --workspace=@builderflow/daemon",
+    "build:web": "npm run build --workspace=@builderflow/web",
+    "dev:daemon": "npm run dev --workspace=@builderflow/daemon",
+    "dev:web": "npm run dev --workspace=@builderflow/web",
+    "start": "node packages/daemon/dist/cli.js up",
+    "mcp": "node packages/daemon/dist/cli.js mcp",
+    "test": "npm run test --workspace=@builderflow/core"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
