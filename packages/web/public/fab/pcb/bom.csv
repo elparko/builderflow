@@ -1,0 +1,20 @@
+Designator,Qty,Value,Footprint,Description,Example_MPN,LCSC_Ref
+U1,1,ESP32-S3-WROOM-1-N16R8,RF_Module:ESP32-S3-WROOM-1,"Dual-core LX7 Wi-Fi/BLE 5 MCU, 16MB Flash, 8MB Octal PSRAM. PCB antenna faces +X inside RF keepout.",Espressif ESP32-S3-WROOM-1-N16R8,C2913206
+J1,1,USB4105-GF-A,Connector_USB:USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal,Edge-mount USB 2.0 Type-C receptacle (front shell at X=-34.60 mm) for 5V power and native USB Serial/JTAG.,GCT USB4105-GF-A,C2765186
+J2,1,1x4_P2.54mm,Connector_PinSocket_2.54mm:PinSocket_1x04_P2.54mm_Vertical,"4-pin 2.54mm female riser header for 0.96"" SSD1306 I2C OLED (GND, 3V3, SCL, SDA).",Generic 2.54mm 1x4F (5.2mm riser),C22548
+U2,1,AMS1117-3.3,Package_TO_SOT_SMD:SOT-223-3_TabPin2,3.3V 1A low-dropout linear voltage regulator converting USB VBUS_5V to regulated 3V3.,AMS AMS1117-3.3,C6186
+D1,1,USBLC6-2SC6,Package_TO_SOT_SMD:SOT-23-6,"Low-capacitance ESD protection diode array inline on USB_DP, USB_DM, and VBUS_5V.",STMicro USBLC6-2SC6,C2827654
+SW1,1,BOOT (GPIO0),Button_Switch_SMD:SW_SPST_TL3342,Momentary SMD tactile switch pulling GPIO0 to GND (aligned under enclosure lid pinhole).,C&K PTS810 / TL3342,C318884
+SW2,1,RESET (EN),Button_Switch_SMD:SW_SPST_TL3342,Momentary SMD tactile switch pulling EN_RST to GND (aligned under enclosure lid pinhole).,C&K PTS810 / TL3342,C318884
+D2,1,LED_Green,LED_SMD:LED_0603_1608Metric,Green 0603 status LED driven active-high from ESP32-S3 GPIO2 with R2 1k cathode resistor.,Everlight 19-217/GHC-YR1S2/3T,C72043
+C1,1,10uF 16V X5R,Capacitor_SMD:C_0805_2012Metric,AMS1117-3.3 input bulk decoupling capacitor (VBUS_5V to GND).,Samsung CL21A106KAYNNNE,C15850
+C2,1,22uF 10V X5R,Capacitor_SMD:C_0805_2012Metric,AMS1117-3.3 output stability bulk capacitor (3V3 to GND).,Samsung CL21A226MPQNNNE,C45783
+C3,1,100nF 16V X7R,Capacitor_SMD:C_0603_1608Metric,Local high-frequency 3V3 bypass capacitor placed directly at U1 pins 1 (GND) and 2 (3V3).,Yageo CC0603KRX7R7BB104,C14663
+C4,1,100nF 16V X7R,Capacitor_SMD:C_0603_1608Metric,Local 3V3 bypass capacitor adjacent to OLED header J2.,Yageo CC0603KRX7R7BB104,C14663
+C5,1,1uF 16V X7R,Capacitor_SMD:C_0603_1608Metric,RC power-on reset delay capacitor on EN_RST paired with R1 (10k pull-up).,Samsung CL10B105KB8NNWC,C15849
+R1,1,10k 1%,Resistor_SMD:R_0603_1608Metric,10 kΩ pull-up resistor from 3V3 to EN_RST for reliable ESP32-S3 boot.,UNI-ROYAL 0603WAF1002T5E,C25804
+R2,1,1k 1%,Resistor_SMD:R_0603_1608Metric,1 kΩ current-limiting resistor connecting D2 cathode (LED_K) to GND.,Yageo RC0603FR-071KL,C21190
+R4,1,5.1k 1%,Resistor_SMD:R_0603_1608Metric,5.1 kΩ USB-C UFP CC1 pulldown resistor to GND (required for 5V negotiation).,Yageo RC0603FR-075K1L,C23186
+R5,1,5.1k 1%,Resistor_SMD:R_0603_1608Metric,5.1 kΩ USB-C UFP CC2 pulldown resistor to GND (required for 5V negotiation).,Yageo RC0603FR-075K1L,C23186
+R6,1,4.7k 1%,Resistor_SMD:R_0603_1608Metric,4.7 kΩ I2C SDA pull-up resistor to 3V3 adjacent to J2.4.,Yageo RC0603FR-074K7L,C23162
+R7,1,4.7k 1%,Resistor_SMD:R_0603_1608Metric,4.7 kΩ I2C SCL pull-up resistor to 3V3 adjacent to J2.3.,Yageo RC0603FR-074K7L,C23162

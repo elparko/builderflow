@@ -1,0 +1,2914 @@
+{
+  "board": {
+    "name": "ESP32-S3 Smart Enclosure Carrier PCB",
+    "revision": "Rev B",
+    "widthMm": 66.8,
+    "heightMm": 38.8,
+    "thicknessMm": 1.6,
+    "layers": 2,
+    "cornerReliefRadiusMm": 4.6,
+    "cornerReliefCenters": [
+      [
+        -32,
+        -18
+      ],
+      [
+        32,
+        -18
+      ],
+      [
+        32,
+        18
+      ],
+      [
+        -32,
+        18
+      ]
+    ],
+    "mountingHoles": [
+      {
+        "id": "H1",
+        "x": -22,
+        "y": -14.5,
+        "drillMm": 3.2
+      },
+      {
+        "id": "H2",
+        "x": 22,
+        "y": -14.5,
+        "drillMm": 3.2
+      },
+      {
+        "id": "H3",
+        "x": -22,
+        "y": 14.5,
+        "drillMm": 3.2
+      },
+      {
+        "id": "H4",
+        "x": 22,
+        "y": 14.5,
+        "drillMm": 3.2
+      }
+    ],
+    "rfKeepout": {
+      "xMin": 25.7,
+      "xMax": 33.4,
+      "yMin": -9,
+      "yMax": 9,
+      "label": "ESP32-S3 PCB Antenna RF Keepout (No Cu)"
+    },
+    "zMinMm": 6.6,
+    "zMaxMm": 8.2,
+    "maxComponentTopZMm": 19.25,
+    "stackupNote": "PCB FR-4 seated Z=6.60–8.20 mm; J2 riser mates flush with SSD1306 OLED at Z=19.25 mm (rev-0004/rev-0005)"
+  },
+  "components": [
+    {
+      "ref": "U1",
+      "name": "ESP32-S3-WROOM-1-N16R8",
+      "category": "mcu",
+      "value": "ESP32-S3-WROOM-1-N16R8",
+      "footprint": "RF_Module:ESP32-S3-WROOM-1",
+      "lcsc": "C2913206",
+      "x": 19.25,
+      "y": 0,
+      "widthMm": 25.5,
+      "heightMm": 18,
+      "rotationDeg": 0,
+      "layer": "F.Cu",
+      "description": "Dual-core LX7 Wi-Fi/BLE 5 MCU, 16MB Flash, 8MB Octal PSRAM. PCB antenna faces +X inside RF keepout.",
+      "pins": [
+        {
+          "num": "1",
+          "name": "GND",
+          "net": "GND",
+          "x": 24.5,
+          "y": 8.75
+        },
+        {
+          "num": "2",
+          "name": "3V3",
+          "net": "3V3",
+          "x": 23.23,
+          "y": 8.75
+        },
+        {
+          "num": "3",
+          "name": "EN",
+          "net": "EN_RST",
+          "x": 21.96,
+          "y": 8.75
+        },
+        {
+          "num": "12",
+          "name": "GPIO8_SDA",
+          "net": "I2C_SDA",
+          "x": 10.53,
+          "y": 8.75
+        },
+        {
+          "num": "13",
+          "name": "GPIO19_DM",
+          "net": "USB_DM",
+          "x": 9.26,
+          "y": 8.75
+        },
+        {
+          "num": "14",
+          "name": "GPIO20_DP",
+          "net": "USB_DP",
+          "x": 7.99,
+          "y": 8.75
+        },
+        {
+          "num": "17",
+          "name": "GPIO9_SCL",
+          "net": "I2C_SCL",
+          "x": 6.75,
+          "y": 4.445
+        },
+        {
+          "num": "27",
+          "name": "GPIO0_BOOT",
+          "net": "BOOT_GPIO0",
+          "x": 7.99,
+          "y": -8.75
+        },
+        {
+          "num": "38",
+          "name": "GPIO2_LED",
+          "net": "LED_GPIO2",
+          "x": 21.96,
+          "y": -8.75
+        },
+        {
+          "num": "40",
+          "name": "GND",
+          "net": "GND",
+          "x": 24.5,
+          "y": -8.75
+        },
+        {
+          "num": "41",
+          "name": "EPAD_GND",
+          "net": "GND",
+          "x": 15.55,
+          "y": 0
+        }
+      ],
+      "zHeightMm": 3.1,
+      "topZMm": 11.3,
+      "dimensions3dMm": {
+        "lengthMm": 25.5,
+        "widthMm": 18,
+        "heightMm": 3.1
+      },
+      "bbox3dMm": {
+        "xMin": 6.5,
+        "xMax": 32,
+        "yMin": -9,
+        "yMax": 9,
+        "zMin": 8.2,
+        "zMax": 11.3
+      },
+      "matingClearanceMm": {
+        "topMm": 1.5,
+        "sideMm": 0.5,
+        "rfKeepoutXMm": 7.7
+      },
+      "keepoutNote": "RF antenna keepout +X (no Cu/metal over X=25.7–33.4 mm)",
+      "dimensionSource": "Espressif ESP32-S3-WROOM-1 Datasheet (shield height 3.10 mm)"
+    },
+    {
+      "ref": "J1",
+      "name": "USB-C 16P Receptacle",
+      "category": "connector",
+      "value": "USB4105-GF-A",
+      "footprint": "Connector_USB:USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal",
+      "lcsc": "C2765186",
+      "x": -30.925,
+      "y": 0,
+      "widthMm": 7.35,
+      "heightMm": 8.94,
+      "rotationDeg": 0,
+      "layer": "F.Cu",
+      "description": "Edge-mount USB 2.0 Type-C receptacle (front shell at X=-34.60 mm) for 5V power and native USB Serial/JTAG.",
+      "pins": [
+        {
+          "num": "A1B12",
+          "name": "GND",
+          "net": "GND",
+          "x": -28.125,
+          "y": 3.2
+        },
+        {
+          "num": "A4B9",
+          "name": "VBUS",
+          "net": "VBUS_5V",
+          "x": -28.125,
+          "y": 2.35
+        },
+        {
+          "num": "A5",
+          "name": "CC1",
+          "net": "CC1",
+          "x": -28.125,
+          "y": 1.3
+        },
+        {
+          "num": "A6",
+          "name": "DP",
+          "net": "USB_DP",
+          "x": -28.125,
+          "y": 0.45
+        },
+        {
+          "num": "A7",
+          "name": "DM",
+          "net": "USB_DM",
+          "x": -28.125,
+          "y": -0.45
+        },
+        {
+          "num": "B5",
+          "name": "CC2",
+          "net": "CC2",
+          "x": -28.125,
+          "y": -1.3
+        },
+        {
+          "num": "B4A9",
+          "name": "VBUS",
+          "net": "VBUS_5V",
+          "x": -28.125,
+          "y": -2.35
+        },
+        {
+          "num": "B1A12",
+          "name": "GND",
+          "net": "GND",
+          "x": -28.125,
+          "y": -3.2
+        },
+        {
+          "num": "S1",
+          "name": "SHD1",
+          "net": "GND",
+          "x": -32.125,
+          "y": 4.3
+        },
+        {
+          "num": "S2",
+          "name": "SHD2",
+          "net": "GND",
+          "x": -32.125,
+          "y": -4.3
+        },
+        {
+          "num": "S3",
+          "name": "SHD3",
+          "net": "GND",
+          "x": -28.725,
+          "y": 4.3
+        },
+        {
+          "num": "S4",
+          "name": "SHD4",
+          "net": "GND",
+          "x": -28.725,
+          "y": -4.3
+        }
+      ],
+      "zHeightMm": 3.16,
+      "topZMm": 11.36,
+      "dimensions3dMm": {
+        "lengthMm": 7.35,
+        "widthMm": 8.94,
+        "heightMm": 3.16
+      },
+      "bbox3dMm": {
+        "xMin": -34.6,
+        "xMax": -27.25,
+        "yMin": -4.47,
+        "yMax": 4.47,
+        "zMin": 8.2,
+        "zMax": 11.36
+      },
+      "matingClearanceMm": {
+        "frontWallMm": 0,
+        "yEachSideMm": 0.48,
+        "zEachSideMm": 0.5,
+        "plugBootWidthMm": 12.5,
+        "plugBootHeightMm": 6.8
+      },
+      "cutoutMarginMm": {
+        "yEachSideMm": 0.48,
+        "zEachSideMm": 0.5,
+        "recommendedCutoutYMm": 9.9,
+        "recommendedCutoutZMm": 4.16,
+        "cutoutCenterZMm": 9.76,
+        "plugBootOuterWidthMm": 12.5,
+        "plugBootOuterHeightMm": 6.8
+      },
+      "keepoutNote": "Snug wall cutout 9.9×4.2 mm at Z=9.76; plug boot 12.5×6.8 mm",
+      "dimensionSource": "GCT USB4105-GF-A Datasheet (top-mount 16P horizontal USB-C)"
+    },
+    {
+      "ref": "J2",
+      "name": "OLED I2C Header (1x4)",
+      "category": "connector",
+      "value": "1x4_P2.54mm",
+      "footprint": "Connector_PinSocket_2.54mm:PinSocket_1x04_P2.54mm_Vertical",
+      "lcsc": "C22548",
+      "x": 0,
+      "y": 11.4,
+      "widthMm": 10.16,
+      "heightMm": 2.54,
+      "rotationDeg": 0,
+      "layer": "F.Cu",
+      "description": "4-pin 2.54mm female riser header for 0.96\" SSD1306 I2C OLED (GND, 3V3, SCL, SDA).",
+      "pins": [
+        {
+          "num": "1",
+          "name": "GND",
+          "net": "GND",
+          "x": -3.81,
+          "y": 11.4
+        },
+        {
+          "num": "2",
+          "name": "3V3",
+          "net": "3V3",
+          "x": -1.27,
+          "y": 11.4
+        },
+        {
+          "num": "3",
+          "name": "SCL",
+          "net": "I2C_SCL",
+          "x": 1.27,
+          "y": 11.4
+        },
+        {
+          "num": "4",
+          "name": "SDA",
+          "net": "I2C_SDA",
+          "x": 3.81,
+          "y": 11.4
+        }
+      ],
+      "zHeightMm": 11.05,
+      "topZMm": 19.25,
+      "dimensions3dMm": {
+        "lengthMm": 10.16,
+        "widthMm": 2.54,
+        "heightMm": 11.05
+      },
+      "bbox3dMm": {
+        "xMin": -5.08,
+        "xMax": 5.08,
+        "yMin": 10.13,
+        "yMax": 12.67,
+        "zMin": 8.2,
+        "zMax": 19.25
+      },
+      "matingClearanceMm": {
+        "topMm": 0,
+        "xyMm": 0.25,
+        "matedTopZMm": 19.25
+      },
+      "cutoutMarginMm": {
+        "topMateZMm": 19.25,
+        "xyEachSideMm": 0.25
+      },
+      "keepoutNote": "Flush-OLED riser top mates at Z=19.25 mm (rev-0004/rev-0005)",
+      "dimensionSource": "rev-0004/rev-0005 flush-OLED stackup (2.54 mm 1x4 vertical riser)"
+    },
+    {
+      "ref": "U2",
+      "name": "AMS1117-3.3",
+      "category": "power",
+      "value": "AMS1117-3.3",
+      "footprint": "Package_TO_SOT_SMD:SOT-223-3_TabPin2",
+      "lcsc": "C6186",
+      "x": -10,
+      "y": -13.5,
+      "widthMm": 6.5,
+      "heightMm": 3.5,
+      "rotationDeg": 0,
+      "layer": "F.Cu",
+      "description": "3.3V 1A low-dropout linear voltage regulator converting USB VBUS_5V to regulated 3V3.",
+      "pins": [
+        {
+          "num": "1",
+          "name": "GND",
+          "net": "GND",
+          "x": -12.3,
+          "y": -16.4
+        },
+        {
+          "num": "2",
+          "name": "OUT",
+          "net": "3V3",
+          "x": -10,
+          "y": -16.4
+        },
+        {
+          "num": "3",
+          "name": "IN",
+          "net": "VBUS_5V",
+          "x": -7.7,
+          "y": -16.4
+        },
+        {
+          "num": "4",
+          "name": "TAB",
+          "net": "3V3",
+          "x": -10,
+          "y": -10.6
+        }
+      ],
+      "zHeightMm": 1.65,
+      "topZMm": 9.85,
+      "dimensions3dMm": {
+        "lengthMm": 6.5,
+        "widthMm": 7,
+        "heightMm": 1.65
+      },
+      "bbox3dMm": {
+        "xMin": -13.25,
+        "xMax": -6.75,
+        "yMin": -17,
+        "yMax": -10,
+        "zMin": 8.2,
+        "zMax": 9.85
+      },
+      "matingClearanceMm": {
+        "topMm": 1.5,
+        "sideMm": 0.5,
+        "thermalHeadroomMm": 2
+      },
+      "keepoutNote": "Thermal clearance ≥1.5 mm above SOT-223 package",
+      "dimensionSource": "AMS1117 Datasheet / JEDEC TO-261AA (SOT-223 max height 1.65–1.80 mm)"
+    },
+    {
+      "ref": "D1",
+      "name": "USBLC6-2SC6",
+      "category": "protection",
+      "value": "USBLC6-2SC6",
+      "footprint": "Package_TO_SOT_SMD:SOT-23-6",
+      "lcsc": "C2827654",
+      "x": -24,
+      "y": 0,
+      "widthMm": 2.9,
+      "heightMm": 1.6,
+      "rotationDeg": 90,
+      "layer": "F.Cu",
+      "description": "Low-capacitance ESD protection diode array inline on USB_DP, USB_DM, and VBUS_5V.",
+      "pins": [
+        {
+          "num": "1",
+          "name": "IO1_IN",
+          "net": "USB_DM",
+          "x": -22.9,
+          "y": -0.95
+        },
+        {
+          "num": "2",
+          "name": "GND",
+          "net": "GND",
+          "x": -22.9,
+          "y": 0
+        },
+        {
+          "num": "3",
+          "name": "IO2_IN",
+          "net": "USB_DP",
+          "x": -22.9,
+          "y": 0.95
+        },
+        {
+          "num": "4",
+          "name": "IO2_OUT",
+          "net": "USB_DP",
+          "x": -25.1,
+          "y": 0.95
+        },
+        {
+          "num": "5",
+          "name": "VBUS",
+          "net": "VBUS_5V",
+          "x": -25.1,
+          "y": 0
+        },
+        {
+          "num": "6",
+          "name": "IO1_OUT",
+          "net": "USB_DM",
+          "x": -25.1,
+          "y": -0.95
+        }
+      ],
+      "zHeightMm": 1.05,
+      "topZMm": 9.25,
+      "dimensions3dMm": {
+        "lengthMm": 2.9,
+        "widthMm": 2.8,
+        "heightMm": 1.05
+      },
+      "bbox3dMm": {
+        "xMin": -25.4,
+        "xMax": -22.6,
+        "yMin": -1.45,
+        "yMax": 1.45,
+        "zMin": 8.2,
+        "zMax": 9.25
+      },
+      "matingClearanceMm": {
+        "topMm": 0.5,
+        "sideMm": 0.25
+      },
+      "keepoutNote": "Inline USB ESD clamp; keep clearance around DP/DM leads",
+      "dimensionSource": "ST USBLC6-2SC6 Datasheet / JEDEC MO-178 (SOT-23-6)"
+    },
+    {
+      "ref": "SW1",
+      "name": "BOOT Tactile Switch",
+      "category": "switch",
+      "value": "BOOT (GPIO0)",
+      "footprint": "Button_Switch_SMD:SW_SPST_TL3342",
+      "lcsc": "C318884",
+      "x": -18.5,
+      "y": -9,
+      "widthMm": 4.2,
+      "heightMm": 3.2,
+      "rotationDeg": 0,
+      "layer": "F.Cu",
+      "description": "Momentary SMD tactile switch pulling GPIO0 to GND (aligned under enclosure lid pinhole).",
+      "pins": [
+        {
+          "num": "1",
+          "name": "GND",
+          "net": "GND",
+          "x": -20.9,
+          "y": -8
+        },
+        {
+          "num": "2",
+          "name": "GPIO0",
+          "net": "BOOT_GPIO0",
+          "x": -16.1,
+          "y": -8
+        },
+        {
+          "num": "3",
+          "name": "GND",
+          "net": "GND",
+          "x": -20.9,
+          "y": -10
+        },
+        {
+          "num": "4",
+          "name": "GPIO0",
+          "net": "BOOT_GPIO0",
+          "x": -16.1,
+          "y": -10
+        }
+      ],
+      "zHeightMm": 2.65,
+      "topZMm": 10.85,
+      "dimensions3dMm": {
+        "lengthMm": 4.2,
+        "widthMm": 3.2,
+        "heightMm": 2.65
+      },
+      "bbox3dMm": {
+        "xMin": -20.6,
+        "xMax": -16.4,
+        "yMin": -10.6,
+        "yMax": -7.4,
+        "zMin": 8.2,
+        "zMax": 10.85
+      },
+      "matingClearanceMm": {
+        "topMm": 0,
+        "radialPinholeMm": 0.5,
+        "actuatorTopZMm": 10.85
+      },
+      "cutoutMarginMm": {
+        "lidPinholeDiameterMm": 3.2,
+        "actuatorTopZMm": 10.85
+      },
+      "keepoutNote": "Actuator pinhole Ø3.2 mm in lid (button top Z=10.85 mm)",
+      "dimensionSource": "SMD Tactile Switch Datasheet (4.2×3.2 mm, actuator top 2.65 mm)"
+    },
+    {
+      "ref": "SW2",
+      "name": "RESET Tactile Switch",
+      "category": "switch",
+      "value": "RESET (EN)",
+      "footprint": "Button_Switch_SMD:SW_SPST_TL3342",
+      "lcsc": "C318884",
+      "x": -18.5,
+      "y": 9,
+      "widthMm": 4.2,
+      "heightMm": 3.2,
+      "rotationDeg": 0,
+      "layer": "F.Cu",
+      "description": "Momentary SMD tactile switch pulling EN_RST to GND (aligned under enclosure lid pinhole).",
+      "pins": [
+        {
+          "num": "1",
+          "name": "GND",
+          "net": "GND",
+          "x": -20.9,
+          "y": 10
+        },
+        {
+          "num": "2",
+          "name": "EN",
+          "net": "EN_RST",
+          "x": -16.1,
+          "y": 10
+        },
+        {
+          "num": "3",
+          "name": "GND",
+          "net": "GND",
+          "x": -20.9,
+          "y": 8
+        },
+        {
+          "num": "4",
+          "name": "EN",
+          "net": "EN_RST",
+          "x": -16.1,
+          "y": 8
+        }
+      ],
+      "zHeightMm": 2.65,
+      "topZMm": 10.85,
+      "dimensions3dMm": {
+        "lengthMm": 4.2,
+        "widthMm": 3.2,
+        "heightMm": 2.65
+      },
+      "bbox3dMm": {
+        "xMin": -20.6,
+        "xMax": -16.4,
+        "yMin": 7.4,
+        "yMax": 10.6,
+        "zMin": 8.2,
+        "zMax": 10.85
+      },
+      "matingClearanceMm": {
+        "topMm": 0,
+        "radialPinholeMm": 0.5,
+        "actuatorTopZMm": 10.85
+      },
+      "cutoutMarginMm": {
+        "lidPinholeDiameterMm": 3.2,
+        "actuatorTopZMm": 10.85
+      },
+      "keepoutNote": "Actuator pinhole Ø3.2 mm in lid (button top Z=10.85 mm)",
+      "dimensionSource": "SMD Tactile Switch Datasheet (4.2×3.2 mm, actuator top 2.65 mm)"
+    },
+    {
+      "ref": "D2",
+      "name": "Status LED (Green)",
+      "category": "led",
+      "value": "LED_Green",
+      "footprint": "LED_SMD:LED_0603_1608Metric",
+      "lcsc": "C72043",
+      "x": 14.5,
+      "y": -13,
+      "widthMm": 1.6,
+      "heightMm": 0.8,
+      "rotationDeg": 0,
+      "layer": "F.Cu",
+      "description": "Green 0603 status LED driven active-high from ESP32-S3 GPIO2 with R2 1k cathode resistor.",
+      "pins": [
+        {
+          "num": "1",
+          "name": "K",
+          "net": "LED_K",
+          "x": 13.7,
+          "y": -13
+        },
+        {
+          "num": "2",
+          "name": "A",
+          "net": "LED_GPIO2",
+          "x": 15.3,
+          "y": -13
+        }
+      ],
+      "zHeightMm": 0.8,
+      "topZMm": 9,
+      "dimensions3dMm": {
+        "lengthMm": 1.6,
+        "widthMm": 0.8,
+        "heightMm": 0.8
+      },
+      "bbox3dMm": {
+        "xMin": 13.7,
+        "xMax": 15.3,
+        "yMin": -13.4,
+        "yMax": -12.6,
+        "zMin": 8.2,
+        "zMax": 9
+      },
+      "matingClearanceMm": {
+        "topMm": 0.5,
+        "sideMm": 0.2
+      },
+      "keepoutNote": "0603 status LED (top Z=9.00 mm); lightpipe optional",
+      "dimensionSource": "IPC-7351B / 0603 SMD LED Datasheet"
+    },
+    {
+      "ref": "C1",
+      "name": "LDO Input Cap",
+      "category": "passive",
+      "value": "10uF 16V X5R",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
+      "lcsc": "C15850",
+      "x": -15.5,
+      "y": -14,
+      "widthMm": 2,
+      "heightMm": 1.25,
+      "rotationDeg": 90,
+      "layer": "F.Cu",
+      "description": "AMS1117-3.3 input bulk decoupling capacitor (VBUS_5V to GND).",
+      "pins": [
+        {
+          "num": "1",
+          "name": "1",
+          "net": "VBUS_5V",
+          "x": -15.5,
+          "y": -13.05
+        },
+        {
+          "num": "2",
+          "name": "2",
+          "net": "GND",
+          "x": -15.5,
+          "y": -14.95
+        }
+      ],
+      "zHeightMm": 1.05,
+      "topZMm": 9.25,
+      "dimensions3dMm": {
+        "lengthMm": 2,
+        "widthMm": 1.25,
+        "heightMm": 1.05
+      },
+      "bbox3dMm": {
+        "xMin": -16.125,
+        "xMax": -14.875,
+        "yMin": -15,
+        "yMax": -13,
+        "zMin": 8.2,
+        "zMax": 9.25
+      },
+      "matingClearanceMm": {
+        "topMm": 0.35,
+        "sideMm": 0.2
+      },
+      "keepoutNote": "0805 bulk MLCC capacitor (top Z=9.25 mm)",
+      "dimensionSource": "IPC-7351B / 0805 MLCC Datasheet"
+    },
+    {
+      "ref": "C2",
+      "name": "LDO Output Cap",
+      "category": "passive",
+      "value": "22uF 10V X5R",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
+      "lcsc": "C45783",
+      "x": -4.5,
+      "y": -14,
+      "widthMm": 2,
+      "heightMm": 1.25,
+      "rotationDeg": 90,
+      "layer": "F.Cu",
+      "description": "AMS1117-3.3 output stability bulk capacitor (3V3 to GND).",
+      "pins": [
+        {
+          "num": "1",
+          "name": "1",
+          "net": "3V3",
+          "x": -4.5,
+          "y": -13.05
+        },
+        {
+          "num": "2",
+          "name": "2",
+          "net": "GND",
+          "x": -4.5,
+          "y": -14.95
+        }
+      ],
+      "zHeightMm": 1.05,
+      "topZMm": 9.25,
+      "dimensions3dMm": {
+        "lengthMm": 2,
+        "widthMm": 1.25,
+        "heightMm": 1.05
+      },
+      "bbox3dMm": {
+        "xMin": -5.125,
+        "xMax": -3.875,
+        "yMin": -15,
+        "yMax": -13,
+        "zMin": 8.2,
+        "zMax": 9.25
+      },
+      "matingClearanceMm": {
+        "topMm": 0.35,
+        "sideMm": 0.2
+      },
+      "keepoutNote": "0805 bulk MLCC capacitor (top Z=9.25 mm)",
+      "dimensionSource": "IPC-7351B / 0805 MLCC Datasheet"
+    },
+    {
+      "ref": "C3",
+      "name": "MCU Decoupling Cap 1",
+      "category": "passive",
+      "value": "100nF 16V X7R",
+      "footprint": "Capacitor_SMD:C_0603_1608Metric",
+      "lcsc": "C14663",
+      "x": 23.8,
+      "y": 10.9,
+      "widthMm": 1.6,
+      "heightMm": 0.8,
+      "rotationDeg": 0,
+      "layer": "F.Cu",
+      "description": "Local high-frequency 3V3 bypass capacitor placed directly at U1 pins 1 (GND) and 2 (3V3).",
+      "pins": [
+        {
+          "num": "1",
+          "name": "1",
+          "net": "3V3",
+          "x": 23,
+          "y": 10.9
+        },
+        {
+          "num": "2",
+          "name": "2",
+          "net": "GND",
+          "x": 24.6,
+          "y": 10.9
+        }
+      ],
+      "zHeightMm": 0.8,
+      "topZMm": 9,
+      "dimensions3dMm": {
+        "lengthMm": 1.6,
+        "widthMm": 0.8,
+        "heightMm": 0.8
+      },
+      "bbox3dMm": {
+        "xMin": 23,
+        "xMax": 24.6,
+        "yMin": 10.5,
+        "yMax": 11.3,
+        "zMin": 8.2,
+        "zMax": 9
+      },
+      "matingClearanceMm": {
+        "topMm": 0.3,
+        "sideMm": 0.15
+      },
+      "keepoutNote": "0603 MLCC capacitor (top Z=9.00 mm)",
+      "dimensionSource": "IPC-7351B / 0603 MLCC Datasheet"
+    },
+    {
+      "ref": "C4",
+      "name": "OLED Decoupling Cap 2",
+      "category": "passive",
+      "value": "100nF 16V X7R",
+      "footprint": "Capacitor_SMD:C_0603_1608Metric",
+      "lcsc": "C14663",
+      "x": -2.5,
+      "y": 14.8,
+      "widthMm": 1.6,
+      "heightMm": 0.8,
+      "rotationDeg": 0,
+      "layer": "F.Cu",
+      "description": "Local 3V3 bypass capacitor adjacent to OLED header J2.",
+      "pins": [
+        {
+          "num": "1",
+          "name": "1",
+          "net": "3V3",
+          "x": -1.7,
+          "y": 14.8
+        },
+        {
+          "num": "2",
+          "name": "2",
+          "net": "GND",
+          "x": -3.3,
+          "y": 14.8
+        }
+      ],
+      "zHeightMm": 0.8,
+      "topZMm": 9,
+      "dimensions3dMm": {
+        "lengthMm": 1.6,
+        "widthMm": 0.8,
+        "heightMm": 0.8
+      },
+      "bbox3dMm": {
+        "xMin": -3.3,
+        "xMax": -1.7,
+        "yMin": 14.4,
+        "yMax": 15.2,
+        "zMin": 8.2,
+        "zMax": 9
+      },
+      "matingClearanceMm": {
+        "topMm": 0.3,
+        "sideMm": 0.15
+      },
+      "keepoutNote": "0603 MLCC capacitor (top Z=9.00 mm)",
+      "dimensionSource": "IPC-7351B / 0603 MLCC Datasheet"
+    },
+    {
+      "ref": "C5",
+      "name": "EN Reset Delay Cap",
+      "category": "passive",
+      "value": "1uF 16V X7R",
+      "footprint": "Capacitor_SMD:C_0603_1608Metric",
+      "lcsc": "C15849",
+      "x": 13.8,
+      "y": 11.6,
+      "widthMm": 1.6,
+      "heightMm": 0.8,
+      "rotationDeg": 0,
+      "layer": "F.Cu",
+      "description": "RC power-on reset delay capacitor on EN_RST paired with R1 (10k pull-up).",
+      "pins": [
+        {
+          "num": "1",
+          "name": "1",
+          "net": "EN_RST",
+          "x": 14.6,
+          "y": 11.6
+        },
+        {
+          "num": "2",
+          "name": "2",
+          "net": "GND",
+          "x": 13,
+          "y": 11.6
+        }
+      ],
+      "zHeightMm": 0.8,
+      "topZMm": 9,
+      "dimensions3dMm": {
+        "lengthMm": 1.6,
+        "widthMm": 0.8,
+        "heightMm": 0.8
+      },
+      "bbox3dMm": {
+        "xMin": 13,
+        "xMax": 14.6,
+        "yMin": 11.2,
+        "yMax": 12,
+        "zMin": 8.2,
+        "zMax": 9
+      },
+      "matingClearanceMm": {
+        "topMm": 0.3,
+        "sideMm": 0.15
+      },
+      "keepoutNote": "0603 MLCC capacitor (top Z=9.00 mm)",
+      "dimensionSource": "IPC-7351B / 0603 MLCC Datasheet"
+    },
+    {
+      "ref": "R1",
+      "name": "EN Pull-Up Resistor",
+      "category": "passive",
+      "value": "10k 1%",
+      "footprint": "Resistor_SMD:R_0603_1608Metric",
+      "lcsc": "C25804",
+      "x": 17.8,
+      "y": 11.6,
+      "widthMm": 1.6,
+      "heightMm": 0.8,
+      "rotationDeg": 0,
+      "layer": "F.Cu",
+      "description": "10 kΩ pull-up resistor from 3V3 to EN_RST for reliable ESP32-S3 boot.",
+      "pins": [
+        {
+          "num": "1",
+          "name": "1",
+          "net": "3V3",
+          "x": 18.6,
+          "y": 11.6
+        },
+        {
+          "num": "2",
+          "name": "2",
+          "net": "EN_RST",
+          "x": 17,
+          "y": 11.6
+        }
+      ],
+      "zHeightMm": 0.45,
+      "topZMm": 8.65,
+      "dimensions3dMm": {
+        "lengthMm": 1.6,
+        "widthMm": 0.8,
+        "heightMm": 0.45
+      },
+      "bbox3dMm": {
+        "xMin": 17,
+        "xMax": 18.6,
+        "yMin": 11.2,
+        "yMax": 12,
+        "zMin": 8.2,
+        "zMax": 8.65
+      },
+      "matingClearanceMm": {
+        "topMm": 0.3,
+        "sideMm": 0.15
+      },
+      "keepoutNote": "0603 low-profile resistor (top Z=8.65 mm)",
+      "dimensionSource": "IPC-7351B / Thick-Film 0603 Resistor Datasheet"
+    },
+    {
+      "ref": "R2",
+      "name": "LED Current-Limit Resistor",
+      "category": "passive",
+      "value": "1k 1%",
+      "footprint": "Resistor_SMD:R_0603_1608Metric",
+      "lcsc": "C21190",
+      "x": 10.5,
+      "y": -13,
+      "widthMm": 1.6,
+      "heightMm": 0.8,
+      "rotationDeg": 0,
+      "layer": "F.Cu",
+      "description": "1 kΩ current-limiting resistor connecting D2 cathode (LED_K) to GND.",
+      "pins": [
+        {
+          "num": "1",
+          "name": "1",
+          "net": "LED_K",
+          "x": 11.3,
+          "y": -13
+        },
+        {
+          "num": "2",
+          "name": "2",
+          "net": "GND",
+          "x": 9.7,
+          "y": -13
+        }
+      ],
+      "zHeightMm": 0.45,
+      "topZMm": 8.65,
+      "dimensions3dMm": {
+        "lengthMm": 1.6,
+        "widthMm": 0.8,
+        "heightMm": 0.45
+      },
+      "bbox3dMm": {
+        "xMin": 9.7,
+        "xMax": 11.3,
+        "yMin": -13.4,
+        "yMax": -12.6,
+        "zMin": 8.2,
+        "zMax": 8.65
+      },
+      "matingClearanceMm": {
+        "topMm": 0.3,
+        "sideMm": 0.15
+      },
+      "keepoutNote": "0603 low-profile resistor (top Z=8.65 mm)",
+      "dimensionSource": "IPC-7351B / Thick-Film 0603 Resistor Datasheet"
+    },
+    {
+      "ref": "R4",
+      "name": "USB-C CC1 Pull-Down",
+      "category": "passive",
+      "value": "5.1k 1%",
+      "footprint": "Resistor_SMD:R_0603_1608Metric",
+      "lcsc": "C23186",
+      "x": -24.5,
+      "y": 4.2,
+      "widthMm": 1.6,
+      "heightMm": 0.8,
+      "rotationDeg": 0,
+      "layer": "F.Cu",
+      "description": "5.1 kΩ USB-C UFP CC1 pulldown resistor to GND (required for 5V negotiation).",
+      "pins": [
+        {
+          "num": "1",
+          "name": "1",
+          "net": "CC1",
+          "x": -25.3,
+          "y": 4.2
+        },
+        {
+          "num": "2",
+          "name": "2",
+          "net": "GND",
+          "x": -23.7,
+          "y": 4.2
+        }
+      ],
+      "zHeightMm": 0.45,
+      "topZMm": 8.65,
+      "dimensions3dMm": {
+        "lengthMm": 1.6,
+        "widthMm": 0.8,
+        "heightMm": 0.45
+      },
+      "bbox3dMm": {
+        "xMin": -25.3,
+        "xMax": -23.7,
+        "yMin": 3.8,
+        "yMax": 4.6,
+        "zMin": 8.2,
+        "zMax": 8.65
+      },
+      "matingClearanceMm": {
+        "topMm": 0.3,
+        "sideMm": 0.15
+      },
+      "keepoutNote": "0603 low-profile resistor (top Z=8.65 mm)",
+      "dimensionSource": "IPC-7351B / Thick-Film 0603 Resistor Datasheet"
+    },
+    {
+      "ref": "R5",
+      "name": "USB-C CC2 Pull-Down",
+      "category": "passive",
+      "value": "5.1k 1%",
+      "footprint": "Resistor_SMD:R_0603_1608Metric",
+      "lcsc": "C23186",
+      "x": -24.5,
+      "y": -4.2,
+      "widthMm": 1.6,
+      "heightMm": 0.8,
+      "rotationDeg": 0,
+      "layer": "F.Cu",
+      "description": "5.1 kΩ USB-C UFP CC2 pulldown resistor to GND (required for 5V negotiation).",
+      "pins": [
+        {
+          "num": "1",
+          "name": "1",
+          "net": "CC2",
+          "x": -25.3,
+          "y": -4.2
+        },
+        {
+          "num": "2",
+          "name": "2",
+          "net": "GND",
+          "x": -23.7,
+          "y": -4.2
+        }
+      ],
+      "zHeightMm": 0.45,
+      "topZMm": 8.65,
+      "dimensions3dMm": {
+        "lengthMm": 1.6,
+        "widthMm": 0.8,
+        "heightMm": 0.45
+      },
+      "bbox3dMm": {
+        "xMin": -25.3,
+        "xMax": -23.7,
+        "yMin": -4.6,
+        "yMax": -3.8,
+        "zMin": 8.2,
+        "zMax": 8.65
+      },
+      "matingClearanceMm": {
+        "topMm": 0.3,
+        "sideMm": 0.15
+      },
+      "keepoutNote": "0603 low-profile resistor (top Z=8.65 mm)",
+      "dimensionSource": "IPC-7351B / Thick-Film 0603 Resistor Datasheet"
+    },
+    {
+      "ref": "R6",
+      "name": "I2C SDA Pull-Up",
+      "category": "passive",
+      "value": "4.7k 1%",
+      "footprint": "Resistor_SMD:R_0603_1608Metric",
+      "lcsc": "C23162",
+      "x": 3.81,
+      "y": 14.8,
+      "widthMm": 1.6,
+      "heightMm": 0.8,
+      "rotationDeg": 90,
+      "layer": "F.Cu",
+      "description": "4.7 kΩ I2C SDA pull-up resistor to 3V3 adjacent to J2.4.",
+      "pins": [
+        {
+          "num": "1",
+          "name": "1",
+          "net": "3V3",
+          "x": 3.81,
+          "y": 15.6
+        },
+        {
+          "num": "2",
+          "name": "2",
+          "net": "I2C_SDA",
+          "x": 3.81,
+          "y": 14
+        }
+      ],
+      "zHeightMm": 0.45,
+      "topZMm": 8.65,
+      "dimensions3dMm": {
+        "lengthMm": 1.6,
+        "widthMm": 0.8,
+        "heightMm": 0.45
+      },
+      "bbox3dMm": {
+        "xMin": 3.41,
+        "xMax": 4.21,
+        "yMin": 14,
+        "yMax": 15.6,
+        "zMin": 8.2,
+        "zMax": 8.65
+      },
+      "matingClearanceMm": {
+        "topMm": 0.3,
+        "sideMm": 0.15
+      },
+      "keepoutNote": "0603 low-profile resistor (top Z=8.65 mm)",
+      "dimensionSource": "IPC-7351B / Thick-Film 0603 Resistor Datasheet"
+    },
+    {
+      "ref": "R7",
+      "name": "I2C SCL Pull-Up",
+      "category": "passive",
+      "value": "4.7k 1%",
+      "footprint": "Resistor_SMD:R_0603_1608Metric",
+      "lcsc": "C23162",
+      "x": 1.27,
+      "y": 14.8,
+      "widthMm": 1.6,
+      "heightMm": 0.8,
+      "rotationDeg": 90,
+      "layer": "F.Cu",
+      "description": "4.7 kΩ I2C SCL pull-up resistor to 3V3 adjacent to J2.3.",
+      "pins": [
+        {
+          "num": "1",
+          "name": "1",
+          "net": "3V3",
+          "x": 1.27,
+          "y": 15.6
+        },
+        {
+          "num": "2",
+          "name": "2",
+          "net": "I2C_SCL",
+          "x": 1.27,
+          "y": 14
+        }
+      ],
+      "zHeightMm": 0.45,
+      "topZMm": 8.65,
+      "dimensions3dMm": {
+        "lengthMm": 1.6,
+        "widthMm": 0.8,
+        "heightMm": 0.45
+      },
+      "bbox3dMm": {
+        "xMin": 0.87,
+        "xMax": 1.67,
+        "yMin": 14,
+        "yMax": 15.6,
+        "zMin": 8.2,
+        "zMax": 8.65
+      },
+      "matingClearanceMm": {
+        "topMm": 0.3,
+        "sideMm": 0.15
+      },
+      "keepoutNote": "0603 low-profile resistor (top Z=8.65 mm)",
+      "dimensionSource": "IPC-7351B / Thick-Film 0603 Resistor Datasheet"
+    }
+  ],
+  "nets": [
+    {
+      "name": "VBUS_5V",
+      "kind": "power",
+      "color": "#ef4444",
+      "description": "USB-C 5V bus feeding ESD clamp and AMS1117-3.3 LDO input",
+      "components": [
+        "J1",
+        "U2",
+        "D1",
+        "C1"
+      ]
+    },
+    {
+      "name": "3V3",
+      "kind": "power",
+      "color": "#f97316",
+      "description": "Regulated 3.3V logic rail powering ESP32-S3, OLED, and pull-ups",
+      "components": [
+        "U1",
+        "J2",
+        "U2",
+        "C2",
+        "C3",
+        "C4",
+        "R1",
+        "R6",
+        "R7"
+      ]
+    },
+    {
+      "name": "GND",
+      "kind": "ground",
+      "color": "#22c55e",
+      "description": "System ground reference (solid B.Cu pour + stitched vias)",
+      "components": [
+        "U1",
+        "J1",
+        "J2",
+        "U2",
+        "D1",
+        "SW1",
+        "SW2",
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "R2",
+        "R4",
+        "R5"
+      ]
+    },
+    {
+      "name": "USB_DP",
+      "kind": "diff_pair",
+      "color": "#3b82f6",
+      "description": "Native USB 2.0 D+ differential line (J1.A6 -> D1 -> U1.14 / GPIO20)",
+      "components": [
+        "U1",
+        "J1",
+        "D1"
+      ]
+    },
+    {
+      "name": "USB_DM",
+      "kind": "diff_pair",
+      "color": "#06b6d4",
+      "description": "Native USB 2.0 D- differential line (J1.A7 -> D1 -> U1.13 / GPIO19)",
+      "components": [
+        "U1",
+        "J1",
+        "D1"
+      ]
+    },
+    {
+      "name": "CC1",
+      "kind": "signal",
+      "color": "#eab308",
+      "description": "USB-C Configuration Channel 1 (5.1k Rd pulldown to GND via R4)",
+      "components": [
+        "J1",
+        "R4"
+      ]
+    },
+    {
+      "name": "CC2",
+      "kind": "signal",
+      "color": "#facc15",
+      "description": "USB-C Configuration Channel 2 (5.1k Rd pulldown to GND via R5)",
+      "components": [
+        "J1",
+        "R5"
+      ]
+    },
+    {
+      "name": "I2C_SDA",
+      "kind": "i2c",
+      "color": "#a855f7",
+      "description": "I2C data bus for 0.96\" SSD1306 OLED (GPIO8 + 4.7k R6 pull-up)",
+      "components": [
+        "U1",
+        "J2",
+        "R6"
+      ]
+    },
+    {
+      "name": "I2C_SCL",
+      "kind": "i2c",
+      "color": "#ec4899",
+      "description": "I2C clock bus for 0.96\" SSD1306 OLED (GPIO9 + 4.7k R7 pull-up)",
+      "components": [
+        "U1",
+        "J2",
+        "R7"
+      ]
+    },
+    {
+      "name": "EN_RST",
+      "kind": "signal",
+      "color": "#f43f5e",
+      "description": "ESP32-S3 Chip Enable / active-low reset (10k R1 pull-up, 1uF C5 RC delay, SW2)",
+      "components": [
+        "U1",
+        "SW2",
+        "C5",
+        "R1"
+      ]
+    },
+    {
+      "name": "BOOT_GPIO0",
+      "kind": "signal",
+      "color": "#14b8a6",
+      "description": "ESP32-S3 boot strapping pin GPIO0 (pulled low by SW1 for USB download mode)",
+      "components": [
+        "U1",
+        "SW1"
+      ]
+    },
+    {
+      "name": "LED_GPIO2",
+      "kind": "signal",
+      "color": "#84cc16",
+      "description": "Status LED drive signal from GPIO2 (U1.38 -> D2 anode)",
+      "components": [
+        "U1",
+        "D2"
+      ]
+    },
+    {
+      "name": "LED_K",
+      "kind": "signal",
+      "color": "#65a30d",
+      "description": "Status LED cathode node (D2.1 -> R2 1k current-limit -> GND)",
+      "components": [
+        "D2",
+        "R2"
+      ]
+    }
+  ],
+  "traces": [
+    {
+      "id": "T001",
+      "net": "CC1",
+      "layer": "F.Cu",
+      "widthMm": 0.25,
+      "points": [
+        [
+          -28.125,
+          1.3
+        ],
+        [
+          -26.5,
+          1.3
+        ],
+        [
+          -26.5,
+          4.2
+        ],
+        [
+          -25.3,
+          4.2
+        ]
+      ]
+    },
+    {
+      "id": "T002",
+      "net": "CC2",
+      "layer": "F.Cu",
+      "widthMm": 0.25,
+      "points": [
+        [
+          -28.125,
+          -1.3
+        ],
+        [
+          -26.5,
+          -1.3
+        ],
+        [
+          -26.5,
+          -4.2
+        ],
+        [
+          -25.3,
+          -4.2
+        ]
+      ]
+    },
+    {
+      "id": "T003",
+      "net": "USB_DP",
+      "layer": "F.Cu",
+      "widthMm": 0.22,
+      "points": [
+        [
+          -28.125,
+          0.45
+        ],
+        [
+          -26.1,
+          0.45
+        ],
+        [
+          -25.6,
+          0.95
+        ],
+        [
+          -25.1,
+          0.95
+        ]
+      ]
+    },
+    {
+      "id": "T004",
+      "net": "USB_DM",
+      "layer": "F.Cu",
+      "widthMm": 0.22,
+      "points": [
+        [
+          -28.125,
+          -0.45
+        ],
+        [
+          -26.1,
+          -0.45
+        ],
+        [
+          -25.6,
+          -0.95
+        ],
+        [
+          -25.1,
+          -0.95
+        ]
+      ]
+    },
+    {
+      "id": "T005",
+      "net": "USB_DP",
+      "layer": "F.Cu",
+      "widthMm": 0.22,
+      "points": [
+        [
+          -25.1,
+          0.95
+        ],
+        [
+          -22.9,
+          0.95
+        ],
+        [
+          -21.2,
+          0.95
+        ],
+        [
+          -20.7,
+          0.45
+        ],
+        [
+          3.4,
+          0.45
+        ]
+      ]
+    },
+    {
+      "id": "T006",
+      "net": "USB_DP",
+      "layer": "B.Cu",
+      "widthMm": 0.22,
+      "points": [
+        [
+          3.4,
+          0.45
+        ],
+        [
+          7.99,
+          5.04
+        ],
+        [
+          7.99,
+          10.6
+        ]
+      ]
+    },
+    {
+      "id": "T007",
+      "net": "USB_DP",
+      "layer": "F.Cu",
+      "widthMm": 0.22,
+      "points": [
+        [
+          7.99,
+          10.6
+        ],
+        [
+          7.99,
+          8.75
+        ]
+      ]
+    },
+    {
+      "id": "T008",
+      "net": "USB_DM",
+      "layer": "F.Cu",
+      "widthMm": 0.22,
+      "points": [
+        [
+          -25.1,
+          -0.95
+        ],
+        [
+          -22.9,
+          -0.95
+        ],
+        [
+          -21.2,
+          -0.95
+        ],
+        [
+          -20.7,
+          -0.45
+        ],
+        [
+          3.4,
+          -0.45
+        ]
+      ]
+    },
+    {
+      "id": "T009",
+      "net": "USB_DM",
+      "layer": "B.Cu",
+      "widthMm": 0.22,
+      "points": [
+        [
+          3.4,
+          -0.45
+        ],
+        [
+          9.26,
+          5.41
+        ],
+        [
+          9.26,
+          10.6
+        ]
+      ]
+    },
+    {
+      "id": "T010",
+      "net": "USB_DM",
+      "layer": "F.Cu",
+      "widthMm": 0.22,
+      "points": [
+        [
+          9.26,
+          10.6
+        ],
+        [
+          9.26,
+          8.75
+        ]
+      ]
+    },
+    {
+      "id": "T011",
+      "net": "VBUS_5V",
+      "layer": "F.Cu",
+      "widthMm": 0.4,
+      "points": [
+        [
+          -28.125,
+          2.35
+        ],
+        [
+          -27.05,
+          2.35
+        ]
+      ]
+    },
+    {
+      "id": "T012",
+      "net": "VBUS_5V",
+      "layer": "F.Cu",
+      "widthMm": 0.4,
+      "points": [
+        [
+          -28.125,
+          -2.35
+        ],
+        [
+          -27.05,
+          -2.35
+        ]
+      ]
+    },
+    {
+      "id": "T013",
+      "net": "VBUS_5V",
+      "layer": "B.Cu",
+      "widthMm": 0.4,
+      "points": [
+        [
+          -27.05,
+          2.35
+        ],
+        [
+          -27.05,
+          -2.35
+        ],
+        [
+          -24,
+          -2.35
+        ],
+        [
+          -24,
+          0
+        ]
+      ]
+    },
+    {
+      "id": "T014",
+      "net": "VBUS_5V",
+      "layer": "F.Cu",
+      "widthMm": 0.25,
+      "points": [
+        [
+          -24,
+          0
+        ],
+        [
+          -25.1,
+          0
+        ]
+      ]
+    },
+    {
+      "id": "T015",
+      "net": "VBUS_5V",
+      "layer": "B.Cu",
+      "widthMm": 0.45,
+      "points": [
+        [
+          -24,
+          -2.35
+        ],
+        [
+          -21,
+          -2.35
+        ]
+      ]
+    },
+    {
+      "id": "T016",
+      "net": "VBUS_5V",
+      "layer": "F.Cu",
+      "widthMm": 0.45,
+      "points": [
+        [
+          -21,
+          -2.35
+        ],
+        [
+          -13.8,
+          -2.35
+        ],
+        [
+          -13.8,
+          -13.05
+        ],
+        [
+          -15.5,
+          -13.05
+        ]
+      ]
+    },
+    {
+      "id": "T017",
+      "net": "VBUS_5V",
+      "layer": "F.Cu",
+      "widthMm": 0.45,
+      "points": [
+        [
+          -13.8,
+          -13.05
+        ],
+        [
+          -13.8,
+          -18
+        ],
+        [
+          -7.7,
+          -18
+        ],
+        [
+          -7.7,
+          -16.4
+        ]
+      ]
+    },
+    {
+      "id": "T018",
+      "net": "3V3",
+      "layer": "F.Cu",
+      "widthMm": 0.5,
+      "points": [
+        [
+          -10,
+          -16.4
+        ],
+        [
+          -10,
+          -10.6
+        ]
+      ]
+    },
+    {
+      "id": "T019",
+      "net": "3V3",
+      "layer": "F.Cu",
+      "widthMm": 0.45,
+      "points": [
+        [
+          -10,
+          -10.6
+        ],
+        [
+          -4.5,
+          -10.6
+        ],
+        [
+          -4.5,
+          -13.05
+        ]
+      ]
+    },
+    {
+      "id": "T020",
+      "net": "3V3",
+      "layer": "F.Cu",
+      "widthMm": 0.45,
+      "points": [
+        [
+          -4.5,
+          -10.6
+        ],
+        [
+          -1.27,
+          -10.6
+        ]
+      ]
+    },
+    {
+      "id": "T021",
+      "net": "3V3",
+      "layer": "B.Cu",
+      "widthMm": 0.45,
+      "points": [
+        [
+          -1.27,
+          -10.6
+        ],
+        [
+          -1.27,
+          11.4
+        ]
+      ]
+    },
+    {
+      "id": "T022",
+      "net": "3V3",
+      "layer": "F.Cu",
+      "widthMm": 0.4,
+      "points": [
+        [
+          -1.27,
+          11.4
+        ],
+        [
+          -1.27,
+          14.8
+        ],
+        [
+          -1.7,
+          14.8
+        ]
+      ]
+    },
+    {
+      "id": "T023",
+      "net": "3V3",
+      "layer": "F.Cu",
+      "widthMm": 0.4,
+      "points": [
+        [
+          -1.27,
+          14.8
+        ],
+        [
+          -1.27,
+          16
+        ],
+        [
+          1.27,
+          16
+        ],
+        [
+          1.27,
+          15.6
+        ]
+      ]
+    },
+    {
+      "id": "T024",
+      "net": "3V3",
+      "layer": "F.Cu",
+      "widthMm": 0.4,
+      "points": [
+        [
+          1.27,
+          16
+        ],
+        [
+          3.81,
+          16
+        ],
+        [
+          3.81,
+          15.6
+        ]
+      ]
+    },
+    {
+      "id": "T025",
+      "net": "3V3",
+      "layer": "F.Cu",
+      "widthMm": 0.4,
+      "points": [
+        [
+          3.81,
+          16
+        ],
+        [
+          18.6,
+          16
+        ],
+        [
+          18.6,
+          11.6
+        ]
+      ]
+    },
+    {
+      "id": "T026",
+      "net": "3V3",
+      "layer": "F.Cu",
+      "widthMm": 0.4,
+      "points": [
+        [
+          18.6,
+          11.6
+        ],
+        [
+          18.6,
+          10.9
+        ],
+        [
+          23,
+          10.9
+        ]
+      ]
+    },
+    {
+      "id": "T027",
+      "net": "3V3",
+      "layer": "F.Cu",
+      "widthMm": 0.4,
+      "points": [
+        [
+          23,
+          10.9
+        ],
+        [
+          23.23,
+          10.9
+        ],
+        [
+          23.23,
+          8.75
+        ]
+      ]
+    },
+    {
+      "id": "T028",
+      "net": "I2C_SDA",
+      "layer": "F.Cu",
+      "widthMm": 0.25,
+      "points": [
+        [
+          3.81,
+          14
+        ],
+        [
+          3.81,
+          11.4
+        ],
+        [
+          10.53,
+          11.4
+        ],
+        [
+          10.53,
+          8.75
+        ]
+      ]
+    },
+    {
+      "id": "T029",
+      "net": "I2C_SCL",
+      "layer": "F.Cu",
+      "widthMm": 0.25,
+      "points": [
+        [
+          1.27,
+          14
+        ],
+        [
+          1.27,
+          11.4
+        ],
+        [
+          1.27,
+          4.445
+        ],
+        [
+          6.75,
+          4.445
+        ]
+      ]
+    },
+    {
+      "id": "T030",
+      "net": "EN_RST",
+      "layer": "F.Cu",
+      "widthMm": 0.25,
+      "points": [
+        [
+          21.96,
+          8.75
+        ],
+        [
+          21.96,
+          10
+        ],
+        [
+          17,
+          10
+        ],
+        [
+          17,
+          11.6
+        ]
+      ]
+    },
+    {
+      "id": "T031",
+      "net": "EN_RST",
+      "layer": "F.Cu",
+      "widthMm": 0.25,
+      "points": [
+        [
+          17,
+          11.6
+        ],
+        [
+          14.6,
+          11.6
+        ]
+      ]
+    },
+    {
+      "id": "T032",
+      "net": "EN_RST",
+      "layer": "F.Cu",
+      "widthMm": 0.25,
+      "points": [
+        [
+          14.6,
+          11.6
+        ],
+        [
+          14.6,
+          13.3
+        ]
+      ]
+    },
+    {
+      "id": "T033",
+      "net": "EN_RST",
+      "layer": "B.Cu",
+      "widthMm": 0.25,
+      "points": [
+        [
+          14.6,
+          13.3
+        ],
+        [
+          -14.6,
+          13.3
+        ]
+      ]
+    },
+    {
+      "id": "T034",
+      "net": "EN_RST",
+      "layer": "F.Cu",
+      "widthMm": 0.25,
+      "points": [
+        [
+          -14.6,
+          13.3
+        ],
+        [
+          -14.6,
+          10
+        ],
+        [
+          -16.1,
+          10
+        ]
+      ]
+    },
+    {
+      "id": "T035",
+      "net": "EN_RST",
+      "layer": "F.Cu",
+      "widthMm": 0.25,
+      "points": [
+        [
+          -16.1,
+          10
+        ],
+        [
+          -16.1,
+          8
+        ]
+      ]
+    },
+    {
+      "id": "T036",
+      "net": "BOOT_GPIO0",
+      "layer": "F.Cu",
+      "widthMm": 0.25,
+      "points": [
+        [
+          7.99,
+          -8.75
+        ],
+        [
+          7.99,
+          -10.2
+        ],
+        [
+          5,
+          -10.2
+        ],
+        [
+          5,
+          -8
+        ],
+        [
+          -12.2,
+          -8
+        ]
+      ]
+    },
+    {
+      "id": "T037",
+      "net": "BOOT_GPIO0",
+      "layer": "B.Cu",
+      "widthMm": 0.25,
+      "points": [
+        [
+          -12.2,
+          -8
+        ],
+        [
+          -15.1,
+          -8
+        ]
+      ]
+    },
+    {
+      "id": "T038",
+      "net": "BOOT_GPIO0",
+      "layer": "F.Cu",
+      "widthMm": 0.25,
+      "points": [
+        [
+          -15.1,
+          -8
+        ],
+        [
+          -16.1,
+          -8
+        ]
+      ]
+    },
+    {
+      "id": "T039",
+      "net": "BOOT_GPIO0",
+      "layer": "F.Cu",
+      "widthMm": 0.25,
+      "points": [
+        [
+          -16.1,
+          -8
+        ],
+        [
+          -16.1,
+          -10
+        ]
+      ]
+    },
+    {
+      "id": "T040",
+      "net": "LED_GPIO2",
+      "layer": "F.Cu",
+      "widthMm": 0.25,
+      "points": [
+        [
+          21.96,
+          -8.75
+        ],
+        [
+          21.96,
+          -10.5
+        ],
+        [
+          15.3,
+          -10.5
+        ],
+        [
+          15.3,
+          -13
+        ]
+      ]
+    },
+    {
+      "id": "T041",
+      "net": "LED_K",
+      "layer": "F.Cu",
+      "widthMm": 0.25,
+      "points": [
+        [
+          13.7,
+          -13
+        ],
+        [
+          11.3,
+          -13
+        ]
+      ]
+    },
+    {
+      "id": "T042",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.35,
+      "points": [
+        [
+          -32.125,
+          4.3
+        ],
+        [
+          -28.725,
+          4.3
+        ]
+      ]
+    },
+    {
+      "id": "T043",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.3,
+      "points": [
+        [
+          -28.725,
+          4.3
+        ],
+        [
+          -28.725,
+          5.55
+        ]
+      ]
+    },
+    {
+      "id": "T044",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.35,
+      "points": [
+        [
+          -32.125,
+          -4.3
+        ],
+        [
+          -28.725,
+          -4.3
+        ]
+      ]
+    },
+    {
+      "id": "T045",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.3,
+      "points": [
+        [
+          -28.725,
+          -4.3
+        ],
+        [
+          -28.725,
+          -5.55
+        ]
+      ]
+    },
+    {
+      "id": "T046",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.3,
+      "points": [
+        [
+          -28.125,
+          3.2
+        ],
+        [
+          -28.725,
+          4.3
+        ]
+      ]
+    },
+    {
+      "id": "T047",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.3,
+      "points": [
+        [
+          -28.125,
+          -3.2
+        ],
+        [
+          -28.725,
+          -4.3
+        ]
+      ]
+    },
+    {
+      "id": "T048",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.3,
+      "points": [
+        [
+          -23.7,
+          4.2
+        ],
+        [
+          -22.6,
+          4.2
+        ]
+      ]
+    },
+    {
+      "id": "T049",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.3,
+      "points": [
+        [
+          -23.7,
+          -4.2
+        ],
+        [
+          -22.6,
+          -4.2
+        ]
+      ]
+    },
+    {
+      "id": "T050",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.3,
+      "points": [
+        [
+          -22.9,
+          0
+        ],
+        [
+          -21.9,
+          0
+        ]
+      ]
+    },
+    {
+      "id": "T051",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.3,
+      "points": [
+        [
+          -20.9,
+          -8
+        ],
+        [
+          -20.9,
+          -10
+        ]
+      ]
+    },
+    {
+      "id": "T052",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.3,
+      "points": [
+        [
+          -20.9,
+          -8
+        ],
+        [
+          -22.3,
+          -8
+        ]
+      ]
+    },
+    {
+      "id": "T053",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.3,
+      "points": [
+        [
+          -20.9,
+          10
+        ],
+        [
+          -20.9,
+          8
+        ]
+      ]
+    },
+    {
+      "id": "T054",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.3,
+      "points": [
+        [
+          -20.9,
+          8
+        ],
+        [
+          -22.3,
+          8
+        ]
+      ]
+    },
+    {
+      "id": "T055",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.3,
+      "points": [
+        [
+          -12.3,
+          -16.4
+        ],
+        [
+          -12.3,
+          -14.7
+        ]
+      ]
+    },
+    {
+      "id": "T056",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.3,
+      "points": [
+        [
+          -15.5,
+          -14.95
+        ],
+        [
+          -15.5,
+          -16.4
+        ]
+      ]
+    },
+    {
+      "id": "T057",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.3,
+      "points": [
+        [
+          -4.5,
+          -14.95
+        ],
+        [
+          -4.5,
+          -16.4
+        ]
+      ]
+    },
+    {
+      "id": "T058",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.3,
+      "points": [
+        [
+          9.7,
+          -13
+        ],
+        [
+          8.3,
+          -13
+        ]
+      ]
+    },
+    {
+      "id": "T059",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.3,
+      "points": [
+        [
+          24.6,
+          10.9
+        ],
+        [
+          24.6,
+          12.2
+        ]
+      ]
+    },
+    {
+      "id": "T060",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.3,
+      "points": [
+        [
+          -3.3,
+          14.8
+        ],
+        [
+          -4.6,
+          14.8
+        ]
+      ]
+    },
+    {
+      "id": "T061",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.3,
+      "points": [
+        [
+          13,
+          11.6
+        ],
+        [
+          11.7,
+          11.6
+        ]
+      ]
+    },
+    {
+      "id": "T062",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.3,
+      "points": [
+        [
+          24.5,
+          8.75
+        ],
+        [
+          24.5,
+          10.1
+        ]
+      ]
+    },
+    {
+      "id": "T063",
+      "net": "GND",
+      "layer": "F.Cu",
+      "widthMm": 0.3,
+      "points": [
+        [
+          24.5,
+          -8.75
+        ],
+        [
+          24.5,
+          -10.3
+        ]
+      ]
+    }
+  ],
+  "vias": [
+    {
+      "id": "V001",
+      "net": "USB_DP",
+      "x": 3.4,
+      "y": 0.45,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V002",
+      "net": "USB_DP",
+      "x": 7.99,
+      "y": 10.6,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V003",
+      "net": "USB_DM",
+      "x": 3.4,
+      "y": -0.45,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V004",
+      "net": "USB_DM",
+      "x": 9.26,
+      "y": 10.6,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V005",
+      "net": "VBUS_5V",
+      "x": -27.05,
+      "y": 2.35,
+      "drillMm": 0.3,
+      "sizeMm": 0.55
+    },
+    {
+      "id": "V006",
+      "net": "VBUS_5V",
+      "x": -27.05,
+      "y": -2.35,
+      "drillMm": 0.3,
+      "sizeMm": 0.55
+    },
+    {
+      "id": "V007",
+      "net": "VBUS_5V",
+      "x": -24,
+      "y": 0,
+      "drillMm": 0.25,
+      "sizeMm": 0.5
+    },
+    {
+      "id": "V008",
+      "net": "VBUS_5V",
+      "x": -21,
+      "y": -2.35,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V009",
+      "net": "3V3",
+      "x": -1.27,
+      "y": -10.6,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V010",
+      "net": "EN_RST",
+      "x": 14.6,
+      "y": 13.3,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V011",
+      "net": "EN_RST",
+      "x": -14.6,
+      "y": 13.3,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V012",
+      "net": "BOOT_GPIO0",
+      "x": -12.2,
+      "y": -8,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V013",
+      "net": "BOOT_GPIO0",
+      "x": -15.1,
+      "y": -8,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V014",
+      "net": "GND",
+      "x": -28.725,
+      "y": 5.55,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V015",
+      "net": "GND",
+      "x": -28.725,
+      "y": -5.55,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V016",
+      "net": "GND",
+      "x": -22.6,
+      "y": 4.2,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V017",
+      "net": "GND",
+      "x": -22.6,
+      "y": -4.2,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V018",
+      "net": "GND",
+      "x": -21.9,
+      "y": 0,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V019",
+      "net": "GND",
+      "x": -22.3,
+      "y": -8,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V020",
+      "net": "GND",
+      "x": -22.3,
+      "y": 8,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V021",
+      "net": "GND",
+      "x": -12.3,
+      "y": -14.7,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V022",
+      "net": "GND",
+      "x": -15.5,
+      "y": -16.4,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V023",
+      "net": "GND",
+      "x": -4.5,
+      "y": -16.4,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V024",
+      "net": "GND",
+      "x": 8.3,
+      "y": -13,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V025",
+      "net": "GND",
+      "x": 24.6,
+      "y": 12.2,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V026",
+      "net": "GND",
+      "x": -4.6,
+      "y": 14.8,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V027",
+      "net": "GND",
+      "x": 11.7,
+      "y": 11.6,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V028",
+      "net": "GND",
+      "x": 24.5,
+      "y": 10.1,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V029",
+      "net": "GND",
+      "x": 24.5,
+      "y": -10.3,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V030",
+      "net": "GND",
+      "x": 15.55,
+      "y": 0,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V031",
+      "net": "GND",
+      "x": 14.55,
+      "y": 1,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V032",
+      "net": "GND",
+      "x": 16.55,
+      "y": 1,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V033",
+      "net": "GND",
+      "x": 14.55,
+      "y": -1,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    },
+    {
+      "id": "V034",
+      "net": "GND",
+      "x": 16.55,
+      "y": -1,
+      "drillMm": 0.3,
+      "sizeMm": 0.6
+    }
+  ]
+}

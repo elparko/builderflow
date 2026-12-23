@@ -11,6 +11,8 @@ import {
   type UiControlState,
 } from '@builderflow/core';
 
+import { JobCoordinator, type CoordinatorSnapshot } from './coordinator.js';
+
 function printerConfigsDiffer(a: PrinterConfig, b: PrinterConfig): boolean {
   return (
     a.mode !== b.mode ||
@@ -24,6 +26,7 @@ function printerConfigsDiffer(a: PrinterConfig, b: PrinterConfig): boolean {
 
 export class BuilderFlowRuntime {
   readonly store: ProjectStore;
+  readonly coordinator = new JobCoordinator();
   private printerAdapter: PrinterAdapter;
   private printerUnsub: (() => void) | null = null;
   private telemetryListeners = new Set<(t: PrinterTelemetry) => void>();
@@ -54,6 +57,34 @@ export class BuilderFlowRuntime {
     return () => this.telemetryListeners.delete(listener);
   }
 
+  onCoordinatorChange(listener: (snapshot: CoordinatorSnapshot) => void): () => void {
+    return this.coordinator.onChange(listener);
+  }
+
+  runDesignJob<T>(kind: string, label: string, fn: () => Promise<T>, owner?: string): Promise<T> {
+    return this.coordinator.run(
+      'design',
+      { kind, label, owner, projectId: this.store.getActiveProjectId() },
+      fn,
+    );
+  }
+
+  runSlicerJob<T>(kind: string, label: string, fn: () => Promise<T>, owner?: string): Promise<T> {
+    return this.coordinator.run(
+      'slicer',
+      { kind, label, owner, projectId: this.store.getActiveProjectId() },
+      fn,
+    );
+  }
+
+  runPrinterJob<T>(kind: string, label: string, fn: () => Promise<T>, owner?: string): Promise<T> {
+    return this.coordinator.run(
+      'printer',
+      { kind, label, owner, projectId: this.store.getActiveProjectId() },
+      fn,
+    );
+  }
+
   listProjects(): ProjectSummary[] {
     return this.store.listProjects();
   }
@@ -63,21 +94,34 @@ export class BuilderFlowRuntime {
     description?: string;
     seedDemo?: boolean;
     switchTo?: boolean;
+    owner?: string;
   }): Promise<ProjectState> {
-    return this.store.createProject(input);
+    return this.runDesignJob(
+      'project_create',
+      `Create project "${input.name}"`,
+      () => this.store.createProject(input),
+      input.owner,
+    );
   }
 
-  async switchProject(projectIdOrName: string): Promise<ProjectState> {
-    const prevConfig = this.store.getState().printerConfig;
-    const nextState = await this.store.switchProject(projectIdOrName);
-    if (printerConfigsDiffer(prevConfig, nextState.printerConfig)) {
-      try {
-        await this.activatePrinter(nextState.printerConfig);
-      } catch {
-        // non-fatal during project switch; telemetry will reflect offline state
-      }
-    }
-    return nextState;
+  async switchProject(projectIdOrName: string, owner?: string): Promise<ProjectState> {
+    return this.runDesignJob(
+      'project_switch',
+      `Switch project to "${projectIdOrName}"`,
+      async () => {
+        const prevConfig = this.store.getState().printerConfig;
+        const nextState = await this.store.switchProject(projectIdOrName);
+        if (printerConfigsDiffer(prevConfig, nextState.printerConfig)) {
+          try {
+            await this.activatePrinter(nextState.printerConfig);
+          } catch {
+            // non-fatal during project switch; telemetry will reflect offline state
+          }
+        }
+        return nextState;
+      },
+      owner,
+    );
   }
 
   async updateUiState(patch: Partial<UiControlState>): Promise<UiControlState> {
@@ -223,53 +267,66 @@ export class BuilderFlowRuntime {
 
   async uploadAndStartSlice(
     sliceId: string,
-    opts?: { bedLeveling?: boolean; bypassApprovalInMock?: boolean },
+    opts?: { bedLeveling?: boolean; bypassApprovalInMock?: boolean; owner?: string },
   ): Promise<{ remoteFileName: string; bytes: number; telemetry: PrinterTelemetry }> {
-    const state = this.store.getState();
-    const slice = state.slices.find((s) => s.id === sliceId);
-    if (!slice) {
-      throw new Error(`Slice "${sliceId}" not found.`);
-    }
+    return this.runPrinterJob(
+      'printer_print',
+      `Upload & print slice ${sliceId}`,
+      async () => {
+        const state = this.store.getState();
+        const slice = state.slices.find((s) => s.id === sliceId);
+        if (!slice) {
+          throw new Error(`Slice "${sliceId}" not found.`);
+        }
 
-    const telemetryBefore = this.printerAdapter.getTelemetry();
-    const allowBypass = Boolean(opts?.bypassApprovalInMock && telemetryBefore.mode === 'mock');
+        const telemetryBefore = this.printerAdapter.getTelemetry();
+        if (telemetryBefore.status === 'printing' || telemetryBefore.status === 'paused') {
+          throw new Error(
+            `Printer is already busy (${telemetryBefore.status}: ${telemetryBefore.activeFile ?? 'active job'}). Stop or wait for the current print before starting "${sliceId}".`,
+          );
+        }
 
-    if (!allowBypass && (!slice.approvedForPrint || !slice.bedClearConfirmed)) {
-      throw new Error(
-        `Safety gate blocked print start for "${sliceId}": human must confirm the build plate is clear and click "Approve for Print" in the BuilderFlow Oversight UI first.`,
-      );
-    }
+        const allowBypass = Boolean(opts?.bypassApprovalInMock && telemetryBefore.mode === 'mock');
 
-    const uploaded = await this.printerAdapter.uploadGcode(slice.gcodePath);
-    await this.printerAdapter.startPrint(uploaded.remoteFileName, {
-      revisionId: slice.revisionId,
-      partIds: slice.partIds,
-      totalLayers: slice.layerCount,
-      estimatedTimeSec: slice.estimatedTimeSec,
-      bedLeveling: opts?.bedLeveling ?? true,
-    });
+        if (!allowBypass && (!slice.approvedForPrint || !slice.bedClearConfirmed)) {
+          throw new Error(
+            `Safety gate blocked print start for "${sliceId}": human must confirm the build plate is clear and click "Approve for Print" in the BuilderFlow Oversight UI first.`,
+          );
+        }
 
-    await this.store.updateUiState({
-      activeDrawer: 'printer',
-      agentCycle: {
-        phase: 'printing',
-        message: `Printing ${uploaded.remoteFileName} (${slice.partIds.join(', ')})`,
-        updatedAt: new Date().toISOString(),
+        const uploaded = await this.printerAdapter.uploadGcode(slice.gcodePath);
+        await this.printerAdapter.startPrint(uploaded.remoteFileName, {
+          revisionId: slice.revisionId,
+          partIds: slice.partIds,
+          totalLayers: slice.layerCount,
+          estimatedTimeSec: slice.estimatedTimeSec,
+          bedLeveling: opts?.bedLeveling ?? true,
+        });
+
+        await this.store.updateUiState({
+          activeDrawer: 'printer',
+          agentCycle: {
+            phase: 'printing',
+            message: `Printing ${uploaded.remoteFileName} (${slice.partIds.join(', ')})`,
+            updatedAt: new Date().toISOString(),
+          },
+        });
+
+        await this.store.logActivity({
+          source: 'printer',
+          tool: 'printer_upload_and_print',
+          summary: `Uploaded ${uploaded.remoteFileName} (${uploaded.bytes} bytes) and started print on ${telemetryBefore.model}`,
+          detail: { sliceId, revisionId: slice.revisionId, partIds: slice.partIds },
+          status: 'ok',
+        });
+
+        return {
+          remoteFileName: uploaded.remoteFileName,
+          bytes: uploaded.bytes,
+          telemetry: this.printerAdapter.getTelemetry(),
+        };
       },
-    });
-
-    await this.store.logActivity({
-      source: 'printer',
-      tool: 'printer_upload_and_print',
-      summary: `Uploaded ${uploaded.remoteFileName} (${uploaded.bytes} bytes) and started print on ${telemetryBefore.model}`,
-      detail: { sliceId, revisionId: slice.revisionId, partIds: slice.partIds },
-      status: 'ok',
-    });
-
-    return {
-      remoteFileName: uploaded.remoteFileName,
-      bytes: uploaded.bytes,
-      telemetry: this.printerAdapter.getTelemetry(),
-    };
+      opts?.owner,
+    );
   }
 }

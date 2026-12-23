@@ -2,7 +2,10 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { Ruler } from 'lucide-react';
 import type { AnnotationPin, AssemblyPart, DesignRevision, UiControlState } from '../types';
+import { buildPcb3DGroup, type Pcb3DGroup, type PcbHighlightDetail } from './Pcb3DOverlay';
+import type { PcbLayoutData } from './PcbBoardExplorer';
 
 export interface PendingPinDraft {
   partId?: string;
@@ -88,6 +91,12 @@ const PRESET_DIRS: Record<'iso' | 'top' | 'front' | 'right', THREE.Vector3> = {
 const LABEL_HEIGHT = 26;
 const LABEL_MIN_GAP = 36; // >= 32px vertical spacing guaranteed
 const MAX_GLB_CACHE_ENTRIES = 24;
+const DIM_OFFSET_MM = 5;
+const DIM_GAP_MM = 0.6;
+const DIM_OVERHANG_MM = 1.5;
+const DIM_ARROW_LEN_MM = 1.6;
+const DIM_ARROW_HALF_W_MM = 0.75;
+const DIM_VERTEX_COUNT = 42; // 3 axes × (1 main + 2 ext + 4 arrow prongs) × 2 vertices
 
 // Client-side LRU cache for fetched GLB ArrayBuffers so revision history scrubbing is < 5ms
 const glbBufferCache = new Map<string, ArrayBuffer>();
@@ -231,21 +240,42 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
   const leaderLinesRef = useRef<Map<string, THREE.Line>>(new Map());
   const clipPlaneRef = useRef<THREE.Plane>(new THREE.Plane(new THREE.Vector3(0, -1, 0), 300));
   const cutGuideRef = useRef<THREE.LineLoop | null>(null);
+  const dimGroupRef = useRef<THREE.Group | null>(null);
+  const dimLinesRef = useRef<THREE.LineSegments | null>(null);
+  const dimDirtyRef = useRef<boolean>(true);
+  const dimStateRef = useRef({
+    valid: false,
+    midX: new THREE.Vector3(),
+    midY: new THREE.Vector3(),
+    midZ: new THREE.Vector3(),
+    spanX: 0,
+    spanY: 0,
+    spanZ: 0,
+  });
   const scaleFactorRef = useRef<number>(1);
   const framedProjectIdRef = useRef<string | null>(null);
   const loadSeqRef = useRef<number>(0);
+  const pcbLayoutRef = useRef<PcbLayoutData | null>(null);
+  const pcbOverlayRef = useRef<Pcb3DGroup | null>(null);
+  const pcbHighlightRef = useRef<PcbHighlightDetail>({ ref: null, net: null });
 
   // Imperative DOM element ref maps for 60fps 0-React-re-render overlays
   const labelElsRef = useRef<Map<string, HTMLButtonElement>>(new Map());
   const leaderElsRef = useRef<Map<string, LeaderDomRefs>>(new Map());
   const pinElsRef = useRef<Map<string, HTMLButtonElement>>(new Map());
   const pendingPinElRef = useRef<HTMLDivElement | null>(null);
+  const dimPillElsRef = useRef<{
+    x: HTMLDivElement | null;
+    y: HTMLDivElement | null;
+    z: HTMLDivElement | null;
+  }>({ x: null, y: null, z: null });
   const domWriteCacheRef = useRef<Map<string, string>>(new Map());
 
   // Pre-allocated scratch math objects (zero per-frame allocations inside RAF)
   const scratchRef = useRef({
     assemblyBox: new THREE.Box3(),
     partBox: new THREE.Box3(),
+    dimBox: new THREE.Box3(),
     vecA: new THREE.Vector3(),
     vecB: new THREE.Vector3(),
   });
@@ -278,6 +308,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
   // Revision currently mounted in the WebGL scene (swapped atomically with the new GLB for zero flicker)
   const [displayedRevision, setDisplayedRevision] = useState<DesignRevision | undefined>(undefined);
   const [loadingModel, setLoadingModel] = useState(false);
+  const [showDimensions, setShowDimensions] = useState(false);
 
   // Keep latest props accessible inside Three.js RAF loop & listeners
   const latestRef = useRef({
@@ -290,6 +321,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
     annotations,
     pinMode,
     pendingPin,
+    showDimensions,
     onUiPatch,
     onSelectPart,
     onDropPin,
@@ -304,6 +336,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
     annotations,
     pinMode,
     pendingPin,
+    showDimensions,
     onUiPatch,
     onSelectPart,
     onDropPin,
@@ -332,8 +365,9 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
     projectionDirtyRef.current = true;
   }, [uiState.explodeFactor]);
 
-  // Mark projection dirty when overlay-affecting props change
+  // Mark projection & 3D dimensions dirty when overlay-affecting props change
   useEffect(() => {
+    dimDirtyRef.current = true;
     projectionDirtyRef.current = true;
   }, [
     uiState.showLabels,
@@ -346,6 +380,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
     annotations,
     pendingPin,
     displayedRevision,
+    showDimensions,
   ]);
 
   // Helper: clear & dispose cached 3D explode dashed leader lines
@@ -427,7 +462,206 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
     if (modelRootRef.current) {
       modelRootRef.current.updateMatrixWorld(true);
     }
+    dimDirtyRef.current = true;
   }, []);
+
+  // Helper: update live 3D CAD dimension lines & cached midpoints in-place (zero allocations)
+  const updateDimensions3D = useCallback(() => {
+    const dimGroup = dimGroupRef.current;
+    const dimLines = dimLinesRef.current;
+    const dimState = dimStateRef.current;
+    const {
+      showDimensions: isVisible,
+      activeSelectedPartId: selId,
+      uiState: curUi,
+    } = latestRef.current;
+
+    if (!dimGroup || !dimLines) return;
+    if (!isVisible || partNodesRef.current.size === 0) {
+      dimGroup.visible = false;
+      dimState.valid = false;
+      return;
+    }
+
+    const { dimBox, partBox } = scratchRef.current;
+    dimBox.makeEmpty();
+
+    const targetId = selId ?? curUi.soloPartId ?? undefined;
+    if (targetId) {
+      const targetEntry = partNodesRef.current.get(targetId);
+      if (targetEntry) {
+        partBox.setFromObject(targetEntry.object);
+        if (!partBox.isEmpty()) {
+          dimBox.union(partBox);
+        }
+      }
+    }
+
+    if (dimBox.isEmpty()) {
+      partNodesRef.current.forEach((entry) => {
+        if (!entry.object.visible) return;
+        partBox.setFromObject(entry.object);
+        if (!partBox.isEmpty()) {
+          dimBox.union(partBox);
+        }
+      });
+    }
+
+    if (dimBox.isEmpty()) {
+      dimGroup.visible = false;
+      dimState.valid = false;
+      return;
+    }
+
+    const minX = dimBox.min.x;
+    const minY = dimBox.min.y;
+    const minZ = dimBox.min.z;
+    const maxX = dimBox.max.x;
+    const maxY = dimBox.max.y;
+    const maxZ = dimBox.max.z;
+
+    const spanX = Math.max(0, maxX - minX);
+    const spanThreeZ = Math.max(0, maxZ - minZ); // Sculta Y (depth)
+    const spanThreeY = Math.max(0, maxY - minY); // Sculta Z (height)
+
+    const off = DIM_OFFSET_MM;
+    const gap = DIM_GAP_MM;
+    const ov = DIM_OVERHANG_MM;
+    const aw = DIM_ARROW_HALF_W_MM;
+
+    const posAttr = dimLines.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const arr = posAttr.array as Float32Array;
+    let i = 0;
+    const seg = (
+      x1: number,
+      y1: number,
+      z1: number,
+      x2: number,
+      y2: number,
+      z2: number,
+    ) => {
+      arr[i++] = x1;
+      arr[i++] = y1;
+      arr[i++] = z1;
+      arr[i++] = x2;
+      arr[i++] = y2;
+      arr[i++] = z2;
+    };
+
+    // X axis (front-bottom edge: y = minY, z = maxZ + off, minX -> maxX)
+    const xLineZ = maxZ + off;
+    const xArrow = Math.min(DIM_ARROW_LEN_MM, spanX * 0.25);
+    seg(minX, minY, xLineZ, maxX, minY, xLineZ);
+    seg(minX, minY, maxZ + gap, minX, minY, xLineZ + ov);
+    seg(maxX, minY, maxZ + gap, maxX, minY, xLineZ + ov);
+    seg(minX, minY, xLineZ, minX + xArrow, minY, xLineZ - aw);
+    seg(minX, minY, xLineZ, minX + xArrow, minY, xLineZ + aw);
+    seg(maxX, minY, xLineZ, maxX - xArrow, minY, xLineZ - aw);
+    seg(maxX, minY, xLineZ, maxX - xArrow, minY, xLineZ + aw);
+
+    // Z axis in Three.js = Sculta Y / Depth (right-bottom edge: y = minY, x = maxX + off, minZ -> maxZ)
+    const zLineX = maxX + off;
+    const zArrow = Math.min(DIM_ARROW_LEN_MM, spanThreeZ * 0.25);
+    seg(zLineX, minY, minZ, zLineX, minY, maxZ);
+    seg(maxX + gap, minY, minZ, zLineX + ov, minY, minZ);
+    seg(maxX + gap, minY, maxZ, zLineX + ov, minY, maxZ);
+    seg(zLineX, minY, minZ, zLineX - aw, minY, minZ + zArrow);
+    seg(zLineX, minY, minZ, zLineX + aw, minY, minZ + zArrow);
+    seg(zLineX, minY, maxZ, zLineX - aw, minY, maxZ - zArrow);
+    seg(zLineX, minY, maxZ, zLineX + aw, minY, maxZ - zArrow);
+
+    // Y axis in Three.js = Sculta Z / Height (right-back vertical edge: x = maxX + off, z = minZ, minY -> maxY)
+    const yLineX = maxX + off;
+    const yArrow = Math.min(DIM_ARROW_LEN_MM, spanThreeY * 0.25);
+    seg(yLineX, minY, minZ, yLineX, maxY, minZ);
+    seg(maxX + gap, minY, minZ, yLineX + ov, minY, minZ);
+    seg(maxX + gap, maxY, minZ, yLineX + ov, maxY, minZ);
+    seg(yLineX, minY, minZ, yLineX - aw, minY + yArrow, minZ);
+    seg(yLineX, minY, minZ, yLineX + aw, minY + yArrow, minZ);
+    seg(yLineX, maxY, minZ, yLineX - aw, maxY - yArrow, minZ);
+    seg(yLineX, maxY, minZ, yLineX + aw, maxY - yArrow, minZ);
+
+    posAttr.needsUpdate = true;
+
+    dimState.midX.set((minX + maxX) * 0.5, minY, xLineZ);
+    dimState.midY.set(zLineX, minY, (minZ + maxZ) * 0.5);
+    dimState.midZ.set(yLineX, (minY + maxY) * 0.5, minZ);
+    dimState.spanX = spanX;
+    dimState.spanY = spanThreeZ; // Sculta Y
+    dimState.spanZ = spanThreeY; // Sculta Z
+    dimState.valid = true;
+    dimGroup.visible = true;
+  }, []);
+
+  // Helper: attach procedural 3D PCB detail group to matching `custom_carrier_pcb` node
+  const attachPcbOverlayIfMatched = useCallback(
+    (nodes: Map<string, PartNodeEntry>, scale: number, activeClipPlanes: THREE.Plane[]) => {
+      const layout = pcbLayoutRef.current;
+      if (!layout) return null;
+
+      let targetEntry: PartNodeEntry | undefined;
+      nodes.forEach((entry) => {
+        if (targetEntry) return;
+        const p = entry.part;
+        if (p.role !== 'pcb') return;
+        const matchesId = p.id === 'custom_carrier_pcb';
+        const matchesDims =
+          Math.abs(p.bboxMm.size[0] - layout.board.widthMm) < 3.0 &&
+          Math.abs(p.bboxMm.size[1] - layout.board.heightMm) < 3.0;
+        if (matchesId || matchesDims) {
+          targetEntry = entry;
+        }
+      });
+
+      if (!targetEntry) {
+        return null;
+      }
+
+      // Avoid duplicate overlay on the same node
+      const existing = targetEntry.object.getObjectByName('pcb_3d_overlay') as Pcb3DGroup | undefined;
+      if (existing) {
+        existing.userData.pcbController?.setClippingPlanes(activeClipPlanes);
+        existing.userData.pcbController?.applyHighlight(pcbHighlightRef.current);
+        return existing;
+      }
+
+      // Hide coarse fused GLB proxy meshes so detailed FR-4, copper traces, pads, vias, and 19 components sit cleanly.
+      // Note: targetEntry.object itself may be a THREE.Mesh, so setting object.visible = false would either hide child
+      // overlay meshes or get overwritten by applyMaterialsToPartNodes (`object.visible = true`), causing green z-fighting!
+      // Instead, make the proxy mesh material invisible (visible: false, depthWrite: false) while keeping the node visible.
+      targetEntry.object.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh && !child.userData.isPcbOverlay) {
+          const m = child as THREE.Mesh;
+          if (child !== targetEntry!.object) {
+            child.visible = false;
+          } else {
+            m.material = new THREE.MeshBasicMaterial({
+              visible: false,
+              colorWrite: false,
+              depthWrite: false,
+            });
+            m.castShadow = false;
+            m.receiveShadow = false;
+          }
+          child.userData.hiddenByPcbOverlay = true;
+        }
+      });
+
+      // Convert Sculta Z-up bboxMm into Three.js Y-up mm Box3 (bottomY = FR-4 underside, e.g. 6.6mm)
+      const bb = targetEntry.part.bboxMm;
+      const pcbBounds = new THREE.Box3(
+        new THREE.Vector3(bb.min[0], bb.min[2], -bb.max[1]),
+        new THREE.Vector3(bb.max[0], bb.max[2], -bb.min[1]),
+      );
+
+      const overlay = buildPcb3DGroup(layout, pcbBounds, activeClipPlanes, targetEntry.part.id);
+      overlay.scale.setScalar(1 / (scale || 1));
+      targetEntry.object.add(overlay);
+      overlay.userData.pcbController?.applyHighlight(pcbHighlightRef.current);
+      return overlay;
+    },
+    [],
+  );
 
   // Helper: apply visibility, shading, selection highlight, solo isolation, and cutaway plane to a node map
   const applyMaterialsToPartNodes = useCallback(
@@ -459,8 +693,20 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
         const isSelected = curSelectedPartId === part.id;
         const dimmed = Boolean(curSelectedPartId && !isSelected);
 
+        const pcbOverlay = object.getObjectByName('pcb_3d_overlay') as Pcb3DGroup | undefined;
+        if (pcbOverlay?.userData.pcbController) {
+          pcbOverlay.userData.pcbController.setClippingPlanes(activeClipPlanes);
+          pcbOverlay.userData.pcbController.setAppearance({
+            shading: curUi.shading,
+            partSelected: isSelected,
+            partDimmed: dimmed,
+          });
+        }
+
         object.traverse((child) => {
+          if (child.userData.isPcbOverlay || child.userData.isPcbOverlayRoot) return;
           if (!(child as THREE.Mesh).isMesh) return;
+          if (child.userData.hiddenByPcbOverlay) return;
           const mesh = child as THREE.Mesh;
           const orig = mesh.userData.originalMaterial as THREE.Material | undefined;
 
@@ -644,11 +890,21 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
       assemblyBox.makeEmpty();
       const rawItems: RawLabelItem[] = [];
 
+      // Deduplicate floating 3D labels for symmetrical hardware clusters (e.g. m3_insert_fl/fr/bl/br -> 1 clean label)
+      const seenHardwareGroups = new Set<string>();
       partNodesRef.current.forEach(({ object, part }) => {
         if (!object.visible) return;
         partBox.setFromObject(object);
         if (partBox.isEmpty()) return;
         assemblyBox.union(partBox);
+        if (part.role === 'hardware') {
+          const groupMatch = part.id.match(/^(.+)_(fl|fr|bl|br|[0-9]+)$/i);
+          if (groupMatch && latestRef.current.activeSelectedPartId !== part.id && curUi.soloPartId !== part.id) {
+            const key = groupMatch[1].toLowerCase();
+            if (seenHardwareGroups.has(key)) return;
+            seenHardwareGroups.add(key);
+          }
+        }
         partBox.getCenter(vecA);
         vecA.project(camera);
         if (vecA.z < -1 || vecA.z > 1) return;
@@ -1011,19 +1267,67 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
         writeCache.delete('pending-pin');
       }
     }
+
+    // 4. Imperatively project Live 3D Dimension Pills (0 React re-renders)
+    const dimState = dimStateRef.current;
+    const dimEls = dimPillElsRef.current;
+    const projectDimPill = (
+      axis: 'x' | 'y' | 'z',
+      el: HTMLDivElement | null,
+      worldPos: THREE.Vector3,
+      spanMm: number,
+    ) => {
+      if (!el) return;
+      if (!latestRef.current.showDimensions || !dimState.valid) {
+        if (el.style.display !== 'none') el.style.display = 'none';
+        writeCache.delete(`dim:${axis}`);
+        return;
+      }
+      vecA.copy(worldPos).project(camera);
+      if (vecA.z >= -1 && vecA.z <= 1) {
+        const px = (vecA.x * 0.5 + 0.5) * w;
+        const py = (-vecA.y * 0.5 + 0.5) * h;
+        const tr = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%)`;
+        if (el.style.display !== 'inline-flex') el.style.display = 'inline-flex';
+        if (writeCache.get(`dim:${axis}`) !== tr) {
+          el.style.transform = tr;
+          writeCache.set(`dim:${axis}`, tr);
+        }
+        const valText = `${spanMm.toFixed(1)} mm`;
+        const valKey = `dimtxt:${axis}`;
+        if (writeCache.get(valKey) !== valText) {
+          const valSpan = el.querySelector<HTMLElement>('[data-role="dim-val"]');
+          if (valSpan) valSpan.textContent = valText;
+          writeCache.set(valKey, valText);
+        }
+      } else if (el.style.display !== 'none') {
+        el.style.display = 'none';
+        writeCache.delete(`dim:${axis}`);
+      }
+    };
+    projectDimPill('x', dimEls.x, dimState.midX, dimState.spanX);
+    projectDimPill('y', dimEls.y, dimState.midY, dimState.spanY);
+    projectDimPill('z', dimEls.z, dimState.midZ, dimState.spanZ);
   }, []);
 
   // Run an immediate synchronous layout pass whenever rendered parts/pins/visibility mount so frame 1 is exact
   useLayoutEffect(() => {
     domWriteCacheRef.current.clear();
+    updateDimensions3D();
+    dimDirtyRef.current = false;
     updateOverlaysImperative();
   }, [
     displayedRevision,
     uiState.showLabels,
     uiState.activeDrawer,
+    uiState.soloPartId,
+    uiState.roleFilter,
+    hiddenParts,
     activeSelectedPartId,
     annotations,
     pendingPin,
+    showDimensions,
+    updateDimensions3D,
     updateOverlaysImperative,
   ]);
 
@@ -1107,7 +1411,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
       color: 0x14181f,
       roughness: 0.88,
       metalness: 0.14,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
     });
     const plate = new THREE.Mesh(plateGeo, plateMat);
     plate.rotation.x = -Math.PI / 2;
@@ -1121,6 +1425,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
       color: 0x475569,
       transparent: true,
       opacity: 0.42,
+      depthWrite: false,
     });
     const plateRim = new THREE.LineSegments(plateRimGeo, plateRimMat);
     plateRim.position.y = -0.1;
@@ -1128,6 +1433,10 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
 
     const grid = new THREE.GridHelper(256, 16, 0x333d4e, 0x1f2530);
     grid.position.y = -0.05;
+    const gridMats = Array.isArray(grid.material) ? grid.material : [grid.material];
+    for (const mat of gridMats) {
+      mat.depthWrite = false;
+    }
     bedGroup.add(grid);
 
     const volBoxGeo = new THREE.BoxGeometry(256, 256, 256);
@@ -1137,6 +1446,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
       color: 0x475569,
       transparent: true,
       opacity: 0.16,
+      depthWrite: false,
     });
     const volumeBox = new THREE.LineSegments(borderGeo, borderMat);
     volumeBox.position.y = 128;
@@ -1170,6 +1480,27 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
     scene.add(leaderGroup);
     leaderGroupRef.current = leaderGroup;
 
+    // Live 3D CAD Dimension Lines Group (precision blue, always readable through geometry)
+    const dimGroup = new THREE.Group();
+    dimGroup.name = 'cad_dimensions_group';
+    dimGroup.visible = false;
+    const dimGeo = new THREE.BufferGeometry();
+    dimGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(DIM_VERTEX_COUNT * 3), 3));
+    const dimMat = new THREE.LineBasicMaterial({
+      color: 0x60a5fa,
+      transparent: true,
+      opacity: 0.85,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const dimLines = new THREE.LineSegments(dimGeo, dimMat);
+    dimLines.renderOrder = 999;
+    dimLines.frustumCulled = false;
+    dimGroup.add(dimLines);
+    scene.add(dimGroup);
+    dimGroupRef.current = dimGroup;
+    dimLinesRef.current = dimLines;
+
     let rafId = 0;
     let lastTime = performance.now();
 
@@ -1200,6 +1531,12 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
       } else if (currentExplodeRef.current !== targetExplodeRef.current) {
         currentExplodeRef.current = targetExplodeRef.current;
         applyExplodeState(currentExplodeRef.current);
+        projectionDirtyRef.current = true;
+      }
+
+      if (dimDirtyRef.current) {
+        dimDirtyRef.current = false;
+        updateDimensions3D();
         projectionDirtyRef.current = true;
       }
 
@@ -1264,17 +1601,21 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
         disposeObject3D(modelRootRef.current);
         modelRootRef.current = null;
       }
+      pcbOverlayRef.current = null;
       partNodesRef.current.clear();
       clear3DLeaders();
       disposeObject3D(bedGroup);
       disposeObject3D(cutGuide);
+      disposeObject3D(dimGroup);
+      dimGroupRef.current = null;
+      dimLinesRef.current = null;
       controls.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
     };
-  }, [applyExplodeState, clear3DLeaders, updateOverlaysImperative]);
+  }, [applyExplodeState, clear3DLeaders, updateDimensions3D, updateOverlaysImperative]);
 
   // Atomic zero-flicker revision GLB loader with client LRU cache & complete GPU disposal
   useEffect(() => {
@@ -1287,6 +1628,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
         disposeObject3D(modelRootRef.current);
         modelRootRef.current = null;
       }
+      pcbOverlayRef.current = null;
       partNodesRef.current.clear();
       clear3DLeaders();
       framedProjectIdRef.current = null;
@@ -1375,8 +1717,11 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
         });
       });
 
-      // Prepare visibility, shading, and explode BEFORE mounting so the swap frame is 100% styled
+      // Prepare visibility, shading, 3D PCB overlay, and explode BEFORE mounting so the swap frame is 100% styled
       const curLatest = latestRef.current;
+      const initClipPlanes = curLatest.uiState.cutEnabled ? [clipPlaneRef.current] : [];
+      const nextOverlay = attachPcbOverlayIfMatched(nextPartNodes, scale, initClipPlanes);
+      pcbOverlayRef.current = nextOverlay;
       applyMaterialsToPartNodes(
         nextPartNodes,
         curLatest.uiState,
@@ -1483,8 +1828,60 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
     animateCameraTo,
     applyExplodeState,
     applyMaterialsToPartNodes,
+    attachPcbOverlayIfMatched,
     clear3DLeaders,
   ]);
+
+  // Fetch /pcb-layout.json once & sync 2D↔3D PCB component/net highlight events
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/pcb-layout.json')
+      .then((res) => (res.ok ? (res.json() as Promise<PcbLayoutData>) : null))
+      .then((json) => {
+        if (cancelled || !json) return;
+        pcbLayoutRef.current = json;
+        if (partNodesRef.current.size > 0) {
+          const curLatest = latestRef.current;
+          const activeClipPlanes = curLatest.uiState.cutEnabled ? [clipPlaneRef.current] : [];
+          const overlay = attachPcbOverlayIfMatched(
+            partNodesRef.current,
+            scaleFactorRef.current || 1,
+            activeClipPlanes,
+          );
+          if (overlay) {
+            pcbOverlayRef.current = overlay;
+            applyMaterialsToPartNodes(
+              partNodesRef.current,
+              curLatest.uiState,
+              curLatest.activeSelectedPartId,
+              curLatest.hiddenParts,
+            );
+            projectionDirtyRef.current = true;
+          }
+        }
+      })
+      .catch(() => {
+        // PCB layout optional — fall back gracefully to base GLB mesh
+      });
+
+    const onPcbHighlight = (ev: Event) => {
+      const detail = ((ev as CustomEvent<PcbHighlightDetail>).detail ?? {
+        ref: null,
+        net: null,
+      }) as PcbHighlightDetail;
+      pcbHighlightRef.current = {
+        ref: detail.ref ?? null,
+        net: detail.net ?? null,
+      };
+      pcbOverlayRef.current?.userData.pcbController?.applyHighlight(pcbHighlightRef.current);
+    };
+
+    window.addEventListener('builderflow:pcb-highlight', onPcbHighlight);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('builderflow:pcb-highlight', onPcbHighlight);
+    };
+  }, [applyMaterialsToPartNodes, attachPcbOverlayIfMatched]);
 
   // Apply visibility, shading, selection highlight, solo isolation, and cutaway plane on state changes
   useEffect(() => {
@@ -1574,6 +1971,9 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
       } else if (key === 'w') {
         e.preventDefault();
         cur.onUiPatch({ shading: cur.uiState.shading === 'wireframe' ? 'shaded' : 'wireframe' });
+      } else if (key === 'm') {
+        e.preventDefault();
+        setShowDimensions((prev) => !prev);
       } else if (e.key === 'Escape') {
         if (cur.uiState.focusPartId || cur.uiState.soloPartId || cur.activeSelectedPartId) {
           cur.onUiPatch({ focusPartId: null, soloPartId: null });
@@ -2028,62 +2428,83 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
             +
           </div>
         )}
+
+        {/* Live Projected 3D CAD Millimeter Dimension Pills */}
+        {showDimensions && (
+          <>
+            {(['x', 'y', 'z'] as const).map((axis) => (
+              <div
+                key={`dim-pill-${axis}`}
+                ref={(el) => {
+                  dimPillElsRef.current[axis] = el;
+                  if (el && !el.dataset.imperativeInit) {
+                    el.dataset.imperativeInit = '1';
+                    el.style.display = 'none';
+                  }
+                }}
+                className="dim-pill"
+              >
+                <span className={`dim-pill-axis dim-axis-${axis}`}>{axis.toUpperCase()}</span>
+                <span className="dim-pill-val" data-role="dim-val">
+                  0.0 mm
+                </span>
+              </div>
+            ))}
+          </>
+        )}
       </div>
 
-      {/* Quiet Hairline Explode Scrubber (bottom-left corner — zero extra buttons) */}
+      {/* Quiet Floating Bottom-Left Viewport Controls (Explode Scrubber + Live Dims Toggle) */}
       <div
-        className="explode-scrubber"
-        title="Explode assembly (Shortcut: E)"
-        style={{
-          position: 'absolute',
-          left: 16,
-          bottom: 18,
-          zIndex: 6,
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 8,
-          padding: '5px 10px',
-          borderRadius: 999,
-          background: 'rgba(14, 17, 22, 0.72)',
-          backdropFilter: 'blur(12px)',
-          WebkitBackdropFilter: 'blur(12px)',
-          border: '1px solid rgba(255, 255, 255, 0.09)',
-          pointerEvents: 'auto',
-        }}
+        className="viewport-bottom-controls"
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
       >
-        <input
-          type="range"
-          aria-label="Explode assembly"
-          min={0}
-          max={100}
-          value={explodePct}
-          onChange={(e) => {
-            const nextVal = Number(e.target.value) / 100;
-            targetExplodeRef.current = nextVal;
-            onUiPatch({ explodeFactor: nextVal });
-          }}
-          style={{
-            width: 96,
-            height: 3,
-            margin: 0,
-            accentColor: '#f59e0b',
-            cursor: 'pointer',
-          }}
-        />
-        <span
-          className="mono"
-          style={{
-            fontSize: 10.5,
-            color: 'rgba(203, 213, 225, 0.85)',
-            minWidth: 30,
-            textAlign: 'right',
-            letterSpacing: '0.02em',
-          }}
+        <div className="explode-scrubber" title="Explode assembly (Shortcut: E)">
+          <input
+            type="range"
+            aria-label="Explode assembly"
+            min={0}
+            max={100}
+            value={explodePct}
+            onChange={(e) => {
+              const nextVal = Number(e.target.value) / 100;
+              targetExplodeRef.current = nextVal;
+              onUiPatch({ explodeFactor: nextVal });
+            }}
+            style={{
+              width: 90,
+              height: 3,
+              margin: 0,
+              accentColor: '#f59e0b',
+              cursor: 'pointer',
+            }}
+          />
+          <span
+            className="mono"
+            style={{
+              fontSize: 10.5,
+              color: 'rgba(203, 213, 225, 0.85)',
+              minWidth: 30,
+              textAlign: 'right',
+              letterSpacing: '0.02em',
+            }}
+          >
+            {explodePct}%
+          </span>
+        </div>
+
+        <button
+          type="button"
+          className={`dims-toggle-btn ${showDimensions ? 'active' : ''}`}
+          aria-pressed={showDimensions}
+          aria-label="Toggle live 3D dimensions"
+          title="Toggle live 3D dimensions (M)"
+          onClick={() => setShowDimensions((prev) => !prev)}
         >
-          {explodePct}%
-        </span>
+          <Ruler size={13} />
+          <span>Dims</span>
+        </button>
       </div>
 
       {loadingModel && (

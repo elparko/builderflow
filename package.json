@@ -16,7 +16,8 @@
     "dev:web": "npm run dev --workspace=@builderflow/web",
     "start": "node packages/daemon/dist/cli.js up",
     "mcp": "node packages/daemon/dist/cli.js mcp",
-    "test": "npm run test --workspace=@builderflow/core"
+    "test": "npm run test --workspace=@builderflow/core",
+    "verify:lean": "cd packages/verify-lean && PATH=\"$HOME/.elan/bin:$PATH\" lake build && .lake/build/bin/builderflow-verify"
   },
   "engines": {
     "node": ">=20.0.0"

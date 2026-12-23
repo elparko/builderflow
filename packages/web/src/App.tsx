@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   CornerDownLeft,
   Cpu,
   Crosshair,
@@ -14,6 +15,7 @@ import {
   EyeOff,
   Focus,
   GitCommit,
+  Home,
   Layers,
   Lightbulb,
   MessageSquare,
@@ -24,6 +26,7 @@ import {
   RefreshCw,
   Send,
   ShieldCheck,
+  ShoppingCart,
   Sliders,
   Square,
   Terminal,
@@ -33,20 +36,25 @@ import {
 } from 'lucide-react';
 import { Viewport3D, type PendingPinDraft } from './components/Viewport3D';
 import { McpModal } from './components/McpModal';
-import type {
-  AgentCyclePhase,
-  AssemblyPart,
-  DesignConstraints,
-  DfmReport,
-  DrawerTab,
-  HardwareCatalogMeta,
-  PartRole,
-  PrinterConfig,
-  PrinterTelemetry,
-  ProjectState,
-  ProjectSummary,
-  SlicePreset,
-  UiControlState,
+import { ComponentDetailView } from './components/ComponentDetailView';
+import { ReadinessBadge } from './components/ReadinessBadge';
+import { ShoppingListPanel } from './components/ShoppingListPanel';
+import { ProjectLauncherModal, type CreateProjectInput } from './components/ProjectLauncherModal';
+import {
+  formatVersion,
+  type AgentCyclePhase,
+  type AssemblyPart,
+  type DesignConstraints,
+  type DfmReport,
+  type DrawerTab,
+  type HardwareCatalogMeta,
+  type PartRole,
+  type PrinterConfig,
+  type PrinterTelemetry,
+  type ProjectState,
+  type ProjectSummary,
+  type SlicePreset,
+  type UiControlState,
 } from './types';
 
 const DEFAULT_UI_STATE: UiControlState = {
@@ -63,7 +71,7 @@ const DEFAULT_UI_STATE: UiControlState = {
   labelOffsets: {},
   agentCycle: {
     phase: 'idle',
-    message: 'Ready for agent cycle',
+    message: '',
     updatedAt: new Date(0).toISOString(),
   },
 };
@@ -74,6 +82,65 @@ const ROLE_COLORS: Record<PartRole, string> = {
   hardware: '#94a3b8',
   reference: '#38bdf8',
 };
+
+const ROLE_LABELS: Record<PartRole, string> = {
+  printable: '3D Printed',
+  pcb: 'Circuit Board',
+  hardware: 'Hardware',
+  reference: 'Reference',
+};
+
+const PHASE_LABELS: Record<AgentCyclePhase, string> = {
+  idle: 'Ready',
+  designing: 'Designing',
+  linting: 'Checking',
+  slicing: 'Slicing',
+  awaiting_approval: 'Needs Review',
+  printing: 'Printing',
+  monitoring: 'Monitoring',
+  iterating: 'Updating',
+};
+
+function formatRoleLabel(role: string): string {
+  return ROLE_LABELS[role as PartRole] ?? role;
+}
+
+function formatAuthorLabel(author?: string, agentClient?: string): string {
+  const raw = (agentClient || author || '').trim().toLowerCase();
+  if (!raw) return 'AI Agent';
+  if (raw === 'human' || raw === 'user' || raw === 'ui' || raw === 'oversight') return 'You';
+  if (raw.includes('antigravity') || raw === 'agy') return 'Antigravity';
+  if (raw.includes('t3code') || raw.includes('t3-code') || raw === 't3') return 'T3 Code';
+  if (raw.includes('claude')) return 'Claude';
+  if (raw.includes('cursor')) return 'Cursor';
+  if (raw.includes('codex')) return 'Codex';
+  if (raw === 'mcp' || raw === 'agent') return 'AI Agent';
+  if (raw === 'printer') return 'Printer';
+  if (raw === 'slicer') return 'Slicer';
+  if (raw === 'daemon' || raw === 'system') return 'System';
+  return agentClient || author || 'AI Agent';
+}
+
+function cleanHumanText(text: string): string {
+  return text
+    .replace(/\brev-0*(\d+)\b/gi, (_, n) => formatVersion({ revNumber: Number(n) }))
+    .replace(/\bRev\s+(\d+)\b/g, (_, n) => formatVersion({ revNumber: Number(n) }))
+    .replace(/\bmcp\b/gi, 'AI Agent')
+    .replace(/\bt3code\b/gi, 'T3 Code')
+    .trim();
+}
+
+function formatPinStatus(status: string): string {
+  if (status === 'sent_to_agent') return 'Sent';
+  if (status === 'resolved') return 'Resolved';
+  return 'Open';
+}
+
+function formatSlicerEngine(engine: string): string {
+  if (engine === 'orcaslicer') return 'OrcaSlicer';
+  if (engine === 'elegooslicer') return 'ElegooSlicer';
+  return 'Estimator';
+}
 
 const ACTIVE_PHASES = new Set<AgentCyclePhase>([
   'designing',
@@ -135,13 +202,16 @@ export const App: React.FC = () => {
   const [catalog, setCatalog] = useState<HardwareCatalogMeta[]>([]);
   const [wsConnected, setWsConnected] = useState(false);
 
-  // Project switcher popover
+  // Project switcher popover & launcher modal
   const [showProjectMenu, setShowProjectMenu] = useState(false);
+  const [showLauncher, setShowLauncher] = useState(false);
+  const [projectsLoaded, setProjectsLoaded] = useState(false);
   const [showNewProjectForm, setShowNewProjectForm] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
   const [newProjectDesc, setNewProjectDesc] = useState('');
   const [newProjectSeed, setNewProjectSeed] = useState(true);
   const [projectBusy, setProjectBusy] = useState(false);
+  const [bumpBusy, setBumpBusy] = useState(false);
   const switcherRef = useRef<HTMLDivElement | null>(null);
 
   // Local viewport helpers
@@ -153,6 +223,10 @@ export const App: React.FC = () => {
   const [commandText, setCommandText] = useState('');
   const [commandBusy, setCommandBusy] = useState(false);
   const commandInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Component drill-down view state
+  const [inspectedPartId, setInspectedPartId] = useState<string | null>(null);
+  const preInspectSoloRef = useRef<string | null>(null);
 
   // Drawer sub-state
   const [partsSubTab, setPartsSubTab] = useState<'bom' | 'revisions' | 'code'>('bom');
@@ -279,7 +353,9 @@ export const App: React.FC = () => {
             // ignore
           }
         }
+        setProjectsLoaded(true);
       } catch {
+        setProjectsLoaded(true);
         // wait for ws reconnect
       }
     };
@@ -302,6 +378,7 @@ export const App: React.FC = () => {
             setPresets(msg.data.presets || []);
             setCatalog(msg.data.catalog || []);
             if (Array.isArray(msg.data.projects)) setProjects(msg.data.projects);
+            setProjectsLoaded(true);
             setUiState(normalizeUiState(msg.data.uiState ?? msg.data.state?.uiState));
             setPrinterForm((prev) => prev ?? msg.data.state?.printerConfig ?? null);
           } else if (msg.type === 'state') {
@@ -328,10 +405,12 @@ export const App: React.FC = () => {
             setHiddenParts({});
             setPendingPin(null);
             setPinMode(false);
+            setInspectedPartId(null);
             setShowProjectMenu(false);
             setShowNewProjectForm(false);
+            setShowLauncher(false);
             if (nextState?.name) {
-              showToast(`Switched project · ${nextState.name}`);
+              showToast(`Switched to ${nextState.name}`);
             }
           }
         } catch {
@@ -363,11 +442,33 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('mousedown', onPointerDown);
   }, [showProjectMenu]);
 
+  const openPartDetail = useCallback(
+    (partId: string) => {
+      if (!inspectedPartId) {
+        preInspectSoloRef.current = uiState.soloPartId ?? null;
+      }
+      setInspectedPartId(partId);
+      handleUiPatch({
+        focusPartId: partId,
+        activeDrawer: 'parts',
+      });
+    },
+    [inspectedPartId, uiState.soloPartId, handleUiPatch],
+  );
+
+  const closePartDetail = useCallback(() => {
+    setInspectedPartId(null);
+    handleUiPatch({
+      soloPartId: preInspectSoloRef.current ?? null,
+    });
+    preInspectSoloRef.current = null;
+  }, [handleUiPatch]);
+
   // Keyboard Escape handler: close popover / drawer / pin draft cleanly
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (showMcpModal) return; // handled by McpModal
+      if (showMcpModal || showLauncher) return; // handled by modals
       if (showProjectMenu) {
         setShowProjectMenu(false);
         setShowNewProjectForm(false);
@@ -376,6 +477,13 @@ export const App: React.FC = () => {
       if (pendingPin || pinMode) {
         setPendingPin(null);
         setPinMode(false);
+        return;
+      }
+      if (inspectedPartId) {
+        const tag = (document.activeElement?.tagName ?? '').toLowerCase();
+        if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+          closePartDetail();
+        }
         return;
       }
       if (uiState.activeDrawer !== 'none') {
@@ -387,7 +495,17 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showMcpModal, showProjectMenu, pendingPin, pinMode, uiState.activeDrawer, handleUiPatch]);
+  }, [
+    showMcpModal,
+    showLauncher,
+    showProjectMenu,
+    pendingPin,
+    pinMode,
+    inspectedPartId,
+    closePartDetail,
+    uiState.activeDrawer,
+    handleUiPatch,
+  ]);
 
   // Refresh chamber camera image every 2.5s when Printer drawer is open
   useEffect(() => {
@@ -401,6 +519,15 @@ export const App: React.FC = () => {
     return project.revisions.find((r) => r.id === project.activeRevisionId) ?? project.revisions.at(-1);
   }, [project]);
 
+  const formatRevById = useCallback(
+    (revId?: string) => {
+      if (!revId) return 'V—';
+      const found = project?.revisions.find((r) => r.id === revId);
+      return formatVersion(found ?? { id: revId });
+    },
+    [project?.revisions],
+  );
+
   useEffect(() => {
     if (activeRevision?.sourceCode !== undefined) {
       setCodeDraft(activeRevision.sourceCode);
@@ -413,6 +540,24 @@ export const App: React.FC = () => {
   const selectedPart: AssemblyPart | undefined = useMemo(
     () => activeRevision?.parts.find((p) => p.id === selectedPartId),
     [activeRevision, selectedPartId],
+  );
+
+  const inspectedPart: AssemblyPart | undefined = useMemo(
+    () => activeRevision?.parts.find((p) => p.id === inspectedPartId),
+    [activeRevision, inspectedPartId],
+  );
+
+  const partLabelById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const part of activeRevision?.parts ?? []) {
+      map.set(part.id, part.label);
+    }
+    return map;
+  }, [activeRevision]);
+
+  const getPartLabel = useCallback(
+    (partId?: string) => (partId ? (partLabelById.get(partId) ?? partId) : ''),
+    [partLabelById],
   );
 
   const unackAlerts = useMemo(
@@ -441,18 +586,28 @@ export const App: React.FC = () => {
   }, [project, activeRevision]);
 
   const toggleDrawer = (tab: Exclude<DrawerTab, 'none'>) => {
+    // Clicking the Parts tab a second time while a part is selected opens its detailed view
+    if (tab === 'parts' && uiState.activeDrawer === 'parts' && selectedPartId && !inspectedPartId) {
+      openPartDetail(selectedPartId);
+      return;
+    }
     const next: DrawerTab = uiState.activeDrawer === tab ? 'none' : tab;
     handleUiPatch({ activeDrawer: next });
   };
 
   const handleSelectPart = useCallback(
     (partId?: string) => {
+      // Clicking an already-selected 3D part, floating callout label, or part row a second time opens Component Detail
+      if (partId && partId === selectedPartId) {
+        openPartDetail(partId);
+        return;
+      }
       handleUiPatch({
         focusPartId: partId ?? null,
         ...(!partId ? { soloPartId: null } : {}),
       });
     },
-    [handleUiPatch],
+    [selectedPartId, openPartDetail, handleUiPatch],
   );
 
   const handleDropPin = useCallback((draft: PendingPinDraft) => {
@@ -488,7 +643,7 @@ export const App: React.FC = () => {
       setCommandText('');
       setPendingPin(null);
       setPinMode(false);
-      showToast(`Queued for agent · ${targetPartId ?? 'assembly-wide'}`);
+      showToast(`Sent to AI Agent · ${targetPartId ? getPartLabel(targetPartId) : 'All parts'}`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
     } finally {
@@ -497,14 +652,16 @@ export const App: React.FC = () => {
   };
 
   const handleSwitchProject = async (projectId: string) => {
-    if (!project || projectId === project.id) {
+    if (project && projectId === project.id) {
       setShowProjectMenu(false);
+      setShowLauncher(false);
       return;
     }
     setProjectBusy(true);
     try {
       await apiPost(`/api/projects/${encodeURIComponent(projectId)}/switch`);
       setShowProjectMenu(false);
+      setShowLauncher(false);
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
     } finally {
@@ -512,22 +669,22 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleCreateProject = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const name = newProjectName.trim();
+  const createProjectDirect = async (input: CreateProjectInput) => {
+    const name = input.name.trim();
     if (!name || projectBusy) return;
     setProjectBusy(true);
     try {
       const res = await apiPost('/api/projects', {
         name,
-        description: newProjectDesc.trim() || undefined,
-        seedDemo: newProjectSeed,
+        description: input.description?.trim() || undefined,
+        seedDemo: input.seedDemo,
         switchTo: true,
       });
       setNewProjectName('');
       setNewProjectDesc('');
       setShowNewProjectForm(false);
       setShowProjectMenu(false);
+      setShowLauncher(false);
       if (Array.isArray(res?.projects)) setProjects(res.projects);
       const merged = mergeProjectState(res?.state, res?.dfm, res?.constraints);
       if (merged) {
@@ -541,10 +698,38 @@ export const App: React.FC = () => {
       setHiddenParts({});
       setPendingPin(null);
       setPinMode(false);
+      setInspectedPartId(null);
+      showToast(`Created ${name}`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
     } finally {
       setProjectBusy(false);
+    }
+  };
+
+  const handleCreateProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await createProjectDirect({
+      name: newProjectName,
+      description: newProjectDesc,
+      seedDemo: newProjectSeed,
+    });
+  };
+
+  const handleBumpMajor = async () => {
+    if (bumpBusy || !activeRevision) return;
+    setBumpBusy(true);
+    try {
+      const res = await apiPost('/api/revisions/bump-major', {});
+      const merged = mergeProjectState(res?.state);
+      if (merged) setProject(merged);
+      const nextRev = res?.revision ?? (res?.version ? res : undefined);
+      const ver = formatVersion(nextRev);
+      showToast(ver !== 'V—' ? `Promoted to ${ver}` : 'Promoted major version');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBumpBusy(false);
     }
   };
 
@@ -559,8 +744,8 @@ export const App: React.FC = () => {
       const failCount = report.checks.filter((c) => !c.pass && c.severity !== 'info').length;
       showToast(
         report.pass
-          ? `DFM verified · Score ${report.score}/100`
-          : `DFM flagged ${failCount} ${failCount === 1 ? 'issue' : 'issues'}`,
+          ? `DFM passed · ${report.score}/100`
+          : `DFM found ${failCount} ${failCount === 1 ? 'issue' : 'issues'}`,
       );
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
@@ -575,7 +760,7 @@ export const App: React.FC = () => {
       if (res.prompt) {
         navigator.clipboard?.writeText(res.prompt).catch(() => {});
       }
-      showToast(`Queued ${res.sent.length} note(s) in MCP`);
+      showToast(`Sent ${res.sent.length} ${res.sent.length === 1 ? 'note' : 'notes'} to AI Agent`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
     }
@@ -588,7 +773,7 @@ export const App: React.FC = () => {
         `/api/revisions/${encodeURIComponent(activeRevision.id)}/parts/${encodeURIComponent(partId)}`,
         patch,
       );
-      showToast(`Updated ${partId}`);
+      showToast(`Updated ${getPartLabel(partId)}`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
     }
@@ -598,7 +783,7 @@ export const App: React.FC = () => {
     try {
       const rev = await apiPost('/api/catalog/add', { catalogId });
       setShowCatalogPicker(false);
-      showToast(`Added component to ${rev.id}`);
+      showToast(`Added component (${formatVersion(rev)})`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
     }
@@ -610,11 +795,11 @@ export const App: React.FC = () => {
     try {
       const rev = await apiPost('/api/revisions/eval', {
         code: codeDraft,
-        summary: codeSummary.trim() || 'Edited Sculta assembly from Oversight UI',
+        summary: codeSummary.trim() || 'Edited in BuilderFlow',
         strict: true,
       });
       setCodeSummary('');
-      showToast(`Built ${rev.id} (${rev.parts.length} parts)`);
+      showToast(`Built ${formatVersion(rev)} (${rev.parts.length} parts)`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
     } finally {
@@ -634,7 +819,7 @@ export const App: React.FC = () => {
         partIds,
       });
       showToast(
-        `Sliced ${slice.partIds.join(', ')} (${formatDuration(slice.estimatedTimeSec)}, ${slice.filamentGrams}g)`,
+        `Sliced ${slice.partIds.length} ${slice.partIds.length === 1 ? 'part' : 'parts'} · ${formatDuration(slice.estimatedTimeSec)} · ${slice.filamentGrams}g`,
       );
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
@@ -653,6 +838,23 @@ export const App: React.FC = () => {
     }
   };
 
+  if (projectsLoaded && projects.length === 0) {
+    return (
+      <div className="hud-shell">
+        <ProjectLauncherModal
+          projects={projects}
+          activeProject={project}
+          busy={projectBusy}
+          canClose={false}
+          onClose={() => {}}
+          onSelectProject={handleSwitchProject}
+          onCreateProject={createProjectDirect}
+        />
+        {toast && <div className="toast">{toast}</div>}
+      </div>
+    );
+  }
+
   if (!project || !telemetry) {
     return (
       <div
@@ -664,7 +866,7 @@ export const App: React.FC = () => {
           background: 'var(--bg-canvas)',
         }}
       >
-        Connecting to BuilderFlow local daemon…
+        Connecting to BuilderFlow…
       </div>
     );
   }
@@ -691,12 +893,22 @@ export const App: React.FC = () => {
       : `CC2 · ${telemetry.nozzleTempC.toFixed(0)}°/${telemetry.bedTempC.toFixed(0)}°`;
 
   const drawerMeta: Record<Exclude<DrawerTab, 'none'>, { title: string; icon: React.ReactNode }> = {
-    parts: { title: 'Assembly', icon: <Layers size={14} color="#f59e0b" /> },
-    review: { title: 'Review & DFM', icon: <ShieldCheck size={14} color={activeDfm?.pass === false ? '#ef4444' : '#22c55e'} /> },
-    alerts: { title: 'Build Alerts', icon: <Bell size={14} color={criticalAlertCount > 0 ? '#ef4444' : '#f59e0b'} /> },
-    slice: { title: 'Centauri 2 Slicer', icon: <Sliders size={14} color="#f59e0b" /> },
+    parts: { title: 'Parts', icon: <Layers size={14} color="#f59e0b" /> },
+    shop: { title: 'Shop', icon: <ShoppingCart size={14} color="#4f8ff7" /> },
+    review: { title: 'Review', icon: <ShieldCheck size={14} color={activeDfm?.pass === false ? '#ef4444' : '#22c55e'} /> },
+    alerts: { title: 'Alerts', icon: <Bell size={14} color={criticalAlertCount > 0 ? '#ef4444' : '#f59e0b'} /> },
+    slice: { title: 'Slice', icon: <Sliders size={14} color="#f59e0b" /> },
     printer: { title: telemetry.model, icon: <Printer size={14} color="#f59e0b" /> },
   };
+
+  const cyclePhaseLabel = PHASE_LABELS[cyclePhase] ?? cyclePhase.replace(/_/g, ' ');
+  const cleanedCycleMsg = cleanHumanText(uiState.agentCycle.message ?? '');
+  const showCycleMsg =
+    Boolean(cleanedCycleMsg) &&
+    cleanedCycleMsg.toLowerCase() !== 'ready for agent cycle' &&
+    cleanedCycleMsg.toLowerCase() !== cyclePhaseLabel.toLowerCase();
+
+  const showingComponentDetail = uiState.activeDrawer === 'parts' && Boolean(inspectedPart);
 
   return (
     <div className="hud-shell">
@@ -717,9 +929,9 @@ export const App: React.FC = () => {
 
       {/* SLIM FLOATING TOP BAR */}
       <header className="hud-topbar">
-        {/* Left: BF mark + inline Project Switcher */}
+        {/* Left: BF mark + Home + inline Project Switcher */}
         <div className="hud-topbar-left">
-          <div className="brand-badge" title={`BuilderFlow (${wsConnected ? 'WS Live' : 'Reconnecting'})`}>
+          <div className="brand-badge" title={wsConnected ? 'BuilderFlow · Live' : 'BuilderFlow · Reconnecting'}>
             BF
             <span
               className="ws-indicator"
@@ -727,12 +939,26 @@ export const App: React.FC = () => {
             />
           </div>
 
+          <button
+            type="button"
+            className={`rail-btn ${showLauncher ? 'active' : ''}`}
+            title="All Projects (Home)"
+            aria-label="All Projects"
+            onClick={() => {
+              setShowProjectMenu(false);
+              setShowLauncher(true);
+            }}
+          >
+            <Home size={14} />
+          </button>
+
           <div className="project-switcher" ref={switcherRef}>
             <button
               type="button"
               className="project-switcher-trigger"
               onClick={() => setShowProjectMenu((v) => !v)}
-              title="Switch or create project"
+              title={`${project.name} · Switch project`}
+              aria-label={`Switch project (${project.name})`}
             >
               <span className="project-switcher-name">{project.name}</span>
               <ChevronDown size={13} color="var(--text-muted)" />
@@ -742,14 +968,28 @@ export const App: React.FC = () => {
               <div className="project-popover">
                 <div className="section-header" style={{ padding: '2px 4px' }}>
                   <span>Projects ({projects.length || 1})</span>
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    style={{ padding: '2px 6px', fontSize: 11 }}
-                    onClick={() => setShowNewProjectForm((v) => !v)}
-                  >
-                    <Plus size={12} /> New Project
-                  </button>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      style={{ padding: '2px 6px', fontSize: 11 }}
+                      onClick={() => {
+                        setShowProjectMenu(false);
+                        setShowNewProjectForm(false);
+                        setShowLauncher(true);
+                      }}
+                    >
+                      <Home size={11} /> All Projects
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      style={{ padding: '2px 6px', fontSize: 11 }}
+                      onClick={() => setShowNewProjectForm((v) => !v)}
+                    >
+                      <Plus size={12} /> New
+                    </button>
+                  </div>
                 </div>
 
                 <div className="project-popover-list">
@@ -789,13 +1029,13 @@ export const App: React.FC = () => {
                     <input
                       type="text"
                       autoFocus
-                      placeholder="Project name (e.g. Sensor Pod V2)"
+                      placeholder="Project name"
                       value={newProjectName}
                       onChange={(e) => setNewProjectName(e.target.value)}
                     />
                     <input
                       type="text"
-                      placeholder="Short description (optional)"
+                      placeholder="Description (optional)"
                       value={newProjectDesc}
                       onChange={(e) => setNewProjectDesc(e.target.value)}
                     />
@@ -814,7 +1054,7 @@ export const App: React.FC = () => {
                         checked={newProjectSeed}
                         onChange={(e) => setNewProjectSeed(e.target.checked)}
                       />
-                      Seed starter multi-part enclosure
+                      Start with sample enclosure
                     </label>
                     <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                       <button
@@ -849,7 +1089,7 @@ export const App: React.FC = () => {
                   ? 'approval-phase'
                   : 'idle-phase'
             }`}
-            title={`${cyclePhase.toUpperCase()}: ${uiState.agentCycle.message}`}
+            title={showCycleMsg ? `${cyclePhaseLabel}: ${cleanedCycleMsg}` : cyclePhaseLabel}
           >
             <span
               className={`pulse-dot ${
@@ -859,8 +1099,8 @@ export const App: React.FC = () => {
                 cyclePhase === 'awaiting_approval' ? { background: 'var(--accent-amber-bright)' } : undefined
               }
             />
-            <span className="agent-cycle-phase">{cyclePhase.replace(/_/g, ' ')}</span>
-            <span className="agent-cycle-msg">{uiState.agentCycle.message}</span>
+            <span className="agent-cycle-phase">{cyclePhaseLabel}</span>
+            {showCycleMsg && <span className="agent-cycle-msg">{cleanedCycleMsg}</span>}
           </div>
 
           {activeRevision && (
@@ -878,8 +1118,8 @@ export const App: React.FC = () => {
                 } ${isDfmStale ? 'dfm-stale' : ''}`}
                 title={
                   activeDfm
-                    ? `DFM Score ${activeDfm.score}/100${isDfmStale ? ' (stale — click to verify)' : ''} · Click to open scorecard`
-                    : 'Run DFM verification'
+                    ? `DFM ${activeDfm.score}/100${isDfmStale ? ' (outdated)' : ''}`
+                    : 'Run DFM check'
                 }
                 onClick={() => handleUiPatch({ activeDrawer: 'review' })}
               >
@@ -898,20 +1138,27 @@ export const App: React.FC = () => {
                 className="rev-badge"
                 title={
                   typeof activeRevision.evalMs === 'number'
-                    ? `Revision ${activeRevision.id} evaluated in ${Math.round(activeRevision.evalMs)}ms · Click for history`
-                    : 'View revision history'
+                    ? `${formatVersion(activeRevision)} · ${Math.round(activeRevision.evalMs)}ms`
+                    : 'Revision history'
                 }
                 onClick={() => {
+                  setInspectedPartId(null);
                   setPartsSubTab('revisions');
                   handleUiPatch({ activeDrawer: 'parts' });
                 }}
               >
                 <GitCommit size={11} />
-                <span>{activeRevision.id}</span>
+                <span>{formatVersion(activeRevision)}</span>
                 {typeof activeRevision.evalMs === 'number' && (
                   <span className="rev-eval-ms">· {Math.round(activeRevision.evalMs)}ms</span>
                 )}
               </button>
+
+              <ReadinessBadge
+                activeRevisionId={activeRevision?.id}
+                activeVersion={formatVersion(activeRevision)}
+                onOpenShop={() => handleUiPatch({ activeDrawer: 'shop' })}
+              />
             </>
           )}
         </div>
@@ -921,7 +1168,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="printer-readout"
-            title={`${telemetry.model} · ${telemetry.status.toUpperCase()}`}
+            title={`${telemetry.model} · ${telemetry.status}`}
             onClick={() => toggleDrawer('printer')}
           >
             <span
@@ -951,8 +1198,17 @@ export const App: React.FC = () => {
 
             <button
               type="button"
+              className={`rail-btn ${uiState.activeDrawer === 'shop' ? 'active' : ''}`}
+              title="Shop & Verify Links"
+              onClick={() => toggleDrawer('shop')}
+            >
+              <ShoppingCart size={15} />
+            </button>
+
+            <button
+              type="button"
               className={`rail-btn ${uiState.activeDrawer === 'review' ? 'active' : ''}`}
-              title={`Review & Lint (${openPins.length} open)`}
+              title={`Review (${openPins.length} open)`}
               onClick={() => toggleDrawer('review')}
             >
               <MessageSquare size={15} />
@@ -970,7 +1226,7 @@ export const App: React.FC = () => {
                       ? 'alert-warn'
                       : ''
               }`}
-              title={`Build Alerts (${unackAlerts.length} unacknowledged)`}
+              title={`Alerts (${unackAlerts.length})`}
               onClick={() => toggleDrawer('alerts')}
             >
               <Bell size={15} />
@@ -984,7 +1240,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               className={`rail-btn ${uiState.activeDrawer === 'slice' ? 'active' : ''}`}
-              title="Centauri 2 Slicer"
+              title="Slice"
               onClick={() => toggleDrawer('slice')}
             >
               <Sliders size={15} />
@@ -993,7 +1249,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               className={`rail-btn ${uiState.activeDrawer === 'printer' ? 'active' : ''}`}
-              title="Printer Telemetry & Camera"
+              title="Printer"
               onClick={() => toggleDrawer('printer')}
             >
               <Printer size={15} />
@@ -1002,7 +1258,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               className={`rail-btn ${showMcpModal ? 'active' : ''}`}
-              title="MCP Live Sync Config"
+              title="Agent Connection"
               onClick={() => setShowMcpModal(true)}
             >
               <Terminal size={15} />
@@ -1011,9 +1267,56 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {/* ZERO-CLICK AUTO-SURFACING SINGLE SLIDE-OVER DRAWER */}
+      {/* SLIDE-OVER DRAWER */}
       <aside className={`hud-drawer ${drawerOpen ? 'open' : ''}`} aria-hidden={!drawerOpen}>
-        {uiState.activeDrawer !== 'none' && (
+        {showingComponentDetail && inspectedPart ? (
+          <ComponentDetailView
+            part={inspectedPart}
+            revision={activeRevision}
+            dfmReport={activeDfm}
+            annotations={project.annotations}
+            alerts={project.alerts}
+            isIsolated={soloPartId === inspectedPart.id}
+            onBack={closePartDetail}
+            onToggleIsolate={(partId) =>
+              handleUiPatch({ soloPartId: soloPartId === partId ? null : partId })
+            }
+            onSlicePart={
+              inspectedPart.printable
+                ? (partId) => {
+                    setInspectedPartId(null);
+                    setSliceScope('selected_only');
+                    handleUiPatch({
+                      focusPartId: partId,
+                      soloPartId: preInspectSoloRef.current ?? null,
+                      activeDrawer: 'slice',
+                    });
+                    preInspectSoloRef.current = null;
+                  }
+                : undefined
+            }
+            onAddNote={(partId) => {
+              handleUiPatch({ focusPartId: partId });
+              window.setTimeout(() => commandInputRef.current?.focus(), 20);
+            }}
+            onUpdatePart={handleUpdatePart}
+            onResolveAnnotation={async (annotationId) => {
+              await apiPost(`/api/annotations/${encodeURIComponent(annotationId)}/resolve`, {
+                resolutionNote: 'Resolved',
+              });
+            }}
+            onAckAlert={async (alertId) => {
+              await apiPost(`/api/alerts/${encodeURIComponent(alertId)}/ack`);
+            }}
+            onEscalateAlert={async (alertId) => {
+              const res = await apiPost(`/api/alerts/${encodeURIComponent(alertId)}/escalate`);
+              if (res.prompt) {
+                navigator.clipboard?.writeText(res.prompt).catch(() => {});
+              }
+              showToast('Sent alert to AI Agent');
+            }}
+          />
+        ) : uiState.activeDrawer !== 'none' ? (
           <>
             <div className="drawer-header">
               <div className="drawer-title">
@@ -1029,14 +1332,14 @@ export const App: React.FC = () => {
                       className={`drawer-subtab ${partsSubTab === 'bom' ? 'active' : ''}`}
                       onClick={() => setPartsSubTab('bom')}
                     >
-                      BOM
+                      Parts
                     </button>
                     <button
                       type="button"
                       className={`drawer-subtab ${partsSubTab === 'revisions' ? 'active' : ''}`}
                       onClick={() => setPartsSubTab('revisions')}
                     >
-                      Rev
+                      History
                     </button>
                     <button
                       type="button"
@@ -1050,7 +1353,7 @@ export const App: React.FC = () => {
                 <button
                   type="button"
                   className="icon-btn"
-                  title="Close drawer (Esc)"
+                  title="Close"
                   onClick={() => handleUiPatch({ activeDrawer: 'none' })}
                 >
                   <X size={15} />
@@ -1059,27 +1362,27 @@ export const App: React.FC = () => {
             </div>
 
             <div className="drawer-scroll">
-              {/* DRAWER: PARTS / BOM / REVISIONS / SCULTA */}
+              {/* DRAWER: PARTS / HISTORY / CODE */}
               {uiState.activeDrawer === 'parts' && activeRevision && partsSubTab === 'bom' && (
                 <>
                   <div className="section-header">
                     <span>
-                      {activeRevision.metrics.printablePartCount} Print ·{' '}
-                      {activeRevision.metrics.nonPrintablePartCount} PCB/HW
+                      {activeRevision.metrics.printablePartCount} Printed ·{' '}
+                      {activeRevision.metrics.nonPrintablePartCount} Hardware
                     </span>
                     <button
                       type="button"
                       style={{ padding: '2px 7px', fontSize: 11 }}
                       onClick={() => setShowCatalogPicker((v) => !v)}
                     >
-                      <Plus size={11} /> PCB / HW
+                      <Plus size={11} /> Add Part
                     </button>
                   </div>
 
                   {showCatalogPicker && (
                     <div className="inspector-box">
                       <div className="section-header">
-                        <span>Offline Hardware Library</span>
+                        <span>Hardware Library</span>
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 190, overflowY: 'auto' }}>
                         {catalog.map((item) => (
@@ -1091,7 +1394,9 @@ export const App: React.FC = () => {
                             <div className="part-main">
                               <div className="part-name-line">
                                 <span className="part-label">{item.name}</span>
-                                <span className={`role-pill role-${item.category}`}>{item.category}</span>
+                                <span className={`role-pill role-${item.category}`}>
+                                  {formatRoleLabel(item.category)}
+                                </span>
                               </div>
                               <span className="part-sub">
                                 {item.dimensionsMm.join('×')} mm · {item.material}
@@ -1114,24 +1419,26 @@ export const App: React.FC = () => {
                           key={part.id}
                           className={`part-row ${isSelected ? 'selected' : ''} ${isHidden ? 'hidden-part' : ''}`}
                           onClick={() => handleSelectPart(isSelected ? undefined : part.id)}
+                          onDoubleClick={() => openPartDetail(part.id)}
                         >
                           <div className="part-main">
                             <div className="part-name-line">
                               <span className="status-dot" style={{ background: ROLE_COLORS[part.role] }} />
                               <span className="part-label">{part.label}</span>
                               <span className={`role-pill role-${part.role}`}>
-                                {part.role === 'printable' ? 'PRINT' : part.role.toUpperCase()}
+                                {formatRoleLabel(part.role)}
                               </span>
                             </div>
                             <span className="part-sub">
-                              {part.id} · {part.bboxMm.size.map((n) => n.toFixed(1)).join('×')} mm
+                              {part.bboxMm.size.map((n) => n.toFixed(1)).join('×')} mm
+                              {part.material ? ` · ${part.material}` : ''}
                             </span>
                           </div>
                           <div className="part-actions" onClick={(e) => e.stopPropagation()}>
                             <button
                               type="button"
                               className={`icon-btn ${isSolo ? 'btn-active' : ''}`}
-                              title="Solo part"
+                              title="Isolate"
                               onClick={() =>
                                 handleUiPatch({ soloPartId: isSolo ? null : part.id })
                               }
@@ -1141,12 +1448,20 @@ export const App: React.FC = () => {
                             <button
                               type="button"
                               className="icon-btn"
-                              title={isHidden ? 'Show part' : 'Hide part'}
+                              title={isHidden ? 'Show' : 'Hide'}
                               onClick={() =>
                                 setHiddenParts((prev) => ({ ...prev, [part.id]: !prev[part.id] }))
                               }
                             >
                               {isHidden ? <EyeOff size={13} /> : <Eye size={13} />}
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              title="Inspect component"
+                              onClick={() => openPartDetail(part.id)}
+                            >
+                              <ChevronRight size={14} />
                             </button>
                           </div>
                         </div>
@@ -1157,83 +1472,48 @@ export const App: React.FC = () => {
                   {selectedPart && (
                     <div className="inspector-box">
                       <div className="section-header">
-                        <span>{selectedPart.id}</span>
+                        <span>{selectedPart.label}</span>
                         <span className={`role-pill role-${selectedPart.role}`}>
-                          {selectedPart.printable ? 'Printable' : 'Non-Printable'}
+                          {formatRoleLabel(selectedPart.role)}
                         </span>
-                      </div>
-
-                      <div className="field">
-                        <label>Display Label</label>
-                        <input
-                          type="text"
-                          defaultValue={selectedPart.label}
-                          key={`${selectedPart.id}-label`}
-                          onBlur={(e) => {
-                            if (e.target.value !== selectedPart.label) {
-                              void handleUpdatePart(selectedPart.id, { label: e.target.value });
-                            }
-                          }}
-                        />
-                      </div>
-
-                      <div className="field-grid">
-                        <div className="field">
-                          <label>Role</label>
-                          <select
-                            value={selectedPart.role}
-                            onChange={(e) =>
-                              void handleUpdatePart(selectedPart.id, { role: e.target.value as PartRole })
-                            }
-                          >
-                            <option value="printable">3D Printable</option>
-                            <option value="pcb">PCB / Electronics</option>
-                            <option value="hardware">Hardware</option>
-                            <option value="reference">Reference</option>
-                          </select>
-                        </div>
-                        <div className="field">
-                          <label>Material</label>
-                          <input
-                            type="text"
-                            defaultValue={selectedPart.material ?? ''}
-                            key={`${selectedPart.id}-mat`}
-                            onBlur={(e) => {
-                              if (e.target.value !== (selectedPart.material ?? '')) {
-                                void handleUpdatePart(selectedPart.id, { material: e.target.value });
-                              }
-                            }}
-                          />
-                        </div>
                       </div>
 
                       <div className="metric-grid">
                         <div className="metric-tile">
-                          <span className="metric-label">Size (mm)</span>
+                          <span className="metric-label">Size</span>
                           <span className="metric-val" style={{ fontSize: 11.5 }}>
-                            {selectedPart.bboxMm.size.map((n) => n.toFixed(1)).join(' × ')}
+                            {selectedPart.bboxMm.size.map((n) => n.toFixed(1)).join(' × ')} mm
                           </span>
                         </div>
                         <div className="metric-tile">
-                          <span className="metric-label">Min Wall · Vol</span>
+                          <span className="metric-label">Volume</span>
                           <span className="metric-val" style={{ fontSize: 11.5 }}>
-                            {selectedPart.minWallMm ? `${selectedPart.minWallMm}mm` : '—'} ·{' '}
-                            {(selectedPart.volumeMm3 / 1000).toFixed(1)}cm³
+                            {(selectedPart.volumeMm3 / 1000).toFixed(1)} cm³
                           </span>
                         </div>
                       </div>
 
-                      {selectedPart.printable && (
+                      <div style={{ display: 'flex', gap: 6 }}>
                         <button
                           type="button"
-                          onClick={() => {
-                            setSliceScope('selected_only');
-                            handleUiPatch({ activeDrawer: 'slice' });
-                          }}
+                          className="btn-primary"
+                          style={{ flex: 1 }}
+                          onClick={() => openPartDetail(selectedPart.id)}
                         >
-                          <Sliders size={12} /> Slice This Part
+                          Inspect Component <ChevronRight size={12} />
                         </button>
-                      )}
+                        {selectedPart.printable && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSliceScope('selected_only');
+                              handleUiPatch({ activeDrawer: 'slice' });
+                            }}
+                          >
+                            <Sliders size={12} /> Slice
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )}
                 </>
@@ -1242,7 +1522,16 @@ export const App: React.FC = () => {
               {uiState.activeDrawer === 'parts' && partsSubTab === 'revisions' && (
                 <>
                   <div className="section-header">
-                    <span>Git-Backed Revisions ({project.revisions.length})</span>
+                    <span>History ({project.revisions.length})</span>
+                    <button
+                      type="button"
+                      className="bump-major-btn"
+                      disabled={bumpBusy || !activeRevision}
+                      title="Promote active version to the next major release (e.g. V01.05 → V02.00)"
+                      onClick={() => void handleBumpMajor()}
+                    >
+                      {bumpBusy ? 'Promoting…' : 'Bump Major'}
+                    </button>
                   </div>
                   {[...project.revisions].reverse().map((rev) => (
                     <div
@@ -1255,23 +1544,25 @@ export const App: React.FC = () => {
                       <div className="part-main">
                         <div className="part-name-line">
                           <span className="mono" style={{ fontWeight: 700, fontSize: 12 }}>
-                            {rev.id}
+                            {formatVersion(rev)}
                           </span>
-                          <span className="role-pill role-hardware">{rev.author}</span>
+                          <span className="role-pill role-hardware">
+                            {formatAuthorLabel(rev.author, rev.agentClient)}
+                          </span>
                           {rev.metrics.lintIssues.some((l) => l.severity === 'error') && (
                             <span
                               className="role-pill"
                               style={{ background: 'rgba(239,68,68,0.2)', color: '#fca5a5' }}
                             >
-                              LINT
+                              Issue
                             </span>
                           )}
                         </div>
                         <span style={{ fontSize: 12, color: 'var(--text-primary)', marginTop: 2 }}>
-                          {rev.summary}
+                          {cleanHumanText(rev.summary)}
                         </span>
                         <span className="part-sub">
-                          {rev.parts.length} parts ({rev.metrics.printablePartCount} print)
+                          {rev.parts.length} parts
                           {typeof rev.evalMs === 'number' ? ` · ${Math.round(rev.evalMs)}ms` : ''} ·{' '}
                           {new Date(rev.createdAt).toLocaleTimeString()}
                         </span>
@@ -1284,10 +1575,7 @@ export const App: React.FC = () => {
               {uiState.activeDrawer === 'parts' && partsSubTab === 'code' && (
                 <>
                   <div className="section-header">
-                    <span>Sculta Source (mm)</span>
-                    <span className="mono" style={{ fontSize: 10 }}>
-                      # @part id role=...
-                    </span>
+                    <span>Sculta Source</span>
                   </div>
                   <textarea
                     className="code-editor"
@@ -1297,7 +1585,7 @@ export const App: React.FC = () => {
                   />
                   <input
                     type="text"
-                    placeholder="Revision summary…"
+                    placeholder="Change summary…"
                     value={codeSummary}
                     onChange={(e) => setCodeSummary(e.target.value)}
                   />
@@ -1307,18 +1595,23 @@ export const App: React.FC = () => {
                     disabled={evalBusy}
                     onClick={() => void handleEvaluateCode()}
                   >
-                    <RefreshCw size={12} /> {evalBusy ? 'Evaluating…' : 'Evaluate Revision'}
+                    <RefreshCw size={12} /> {evalBusy ? 'Building…' : 'Build'}
                   </button>
                 </>
               )}
 
-              {/* DRAWER: REVIEW, DFM SCORECARD & CONSTRAINTS */}
+              {/* DRAWER: SHOPPING LIST & LINK VERIFIER */}
+              {uiState.activeDrawer === 'shop' && (
+                <ShoppingListPanel onToast={showToast} />
+              )}
+
+              {/* DRAWER: REVIEW & DFM */}
               {uiState.activeDrawer === 'review' && (
                 <>
                   {/* LIVE DFM SCORECARD */}
                   <div className="section-header">
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <span>DFM Scorecard</span>
+                      <span>DFM Check</span>
                       {activeDfm && (
                         <span
                           className={`chip ${
@@ -1329,7 +1622,7 @@ export const App: React.FC = () => {
                                 : 'chip-warn'
                           }`}
                         >
-                          {activeDfm.pass ? `PASS · ${activeDfm.score}` : `FAIL · ${activeDfm.score}`}
+                          {activeDfm.pass ? `Pass · ${activeDfm.score}` : `Fail · ${activeDfm.score}`}
                         </span>
                       )}
                     </span>
@@ -1340,22 +1633,21 @@ export const App: React.FC = () => {
                       disabled={dfmBusy || !activeRevision}
                       onClick={() => void handleVerifyDfm()}
                     >
-                      <RefreshCw size={11} /> {dfmBusy ? 'Verifying…' : 'Verify Now'}
+                      <RefreshCw size={11} /> {dfmBusy ? 'Checking…' : 'Check'}
                     </button>
                   </div>
 
                   {!activeDfm ? (
                     <div className="card-item" style={{ color: 'var(--text-secondary)', fontSize: 12 }}>
-                      No DFM verification recorded for this revision yet. Click <strong>Verify Now</strong> to
-                      check wall thickness, grounding, build volume, and hardware clearances.
+                      Not checked yet.
                     </div>
                   ) : (
                     <div className="card-item dfm-card">
                       {isDfmStale && (
                         <div className="dfm-stale-banner">
                           <span>
-                            Report is from <span className="mono">{activeDfm.revisionId}</span> (active:{' '}
-                            <span className="mono">{activeRevision?.id}</span>)
+                            From {formatRevById(activeDfm.revisionId)} (current:{' '}
+                            {formatVersion(activeRevision)})
                           </span>
                         </div>
                       )}
@@ -1384,7 +1676,7 @@ export const App: React.FC = () => {
                                 <span>{chk.name}</span>
                               </span>
                               <span className="dfm-check-meta mono">
-                                {chk.partId && <span className="dfm-part-tag">{chk.partId}</span>}
+                                {chk.partId && <span className="dfm-part-tag">{getPartLabel(chk.partId)}</span>}
                                 {chk.actual && (
                                   <span style={{ color: chk.pass ? 'var(--text-secondary)' : '#fca5a5' }}>
                                     {chk.actual}
@@ -1395,9 +1687,9 @@ export const App: React.FC = () => {
                             </div>
                             {!chk.pass && (
                               <div className="dfm-check-detail">
-                                <span>{chk.message}</span>
+                                <span>{cleanHumanText(chk.message)}</span>
                                 {chk.suggestedFix && (
-                                  <span className="dfm-fix-hint">Fix: {chk.suggestedFix}</span>
+                                  <span className="dfm-fix-hint">Fix: {cleanHumanText(chk.suggestedFix)}</span>
                                 )}
                               </div>
                             )}
@@ -1407,12 +1699,12 @@ export const App: React.FC = () => {
 
                       {activeDfm.hardwareClearances.length > 0 && (
                         <div className="dfm-clearance-block">
-                          <div className="dfm-sublabel">Printable ↔ PCB / Hardware Clearances</div>
+                          <div className="dfm-sublabel">Clearances</div>
                           <table className="dfm-table">
                             <thead>
                               <tr>
-                                <th>Printable</th>
-                                <th>Hardware / PCB</th>
+                                <th>3D Printed</th>
+                                <th>Component</th>
                                 <th style={{ textAlign: 'right' }}>Gap</th>
                               </tr>
                             </thead>
@@ -1421,11 +1713,11 @@ export const App: React.FC = () => {
                                 <tr
                                   key={`${row.printablePart}-${row.hardwarePart}-${idx}`}
                                   className={row.pass ? 'row-pass' : 'row-fail'}
-                                  onClick={() => handleSelectPart(row.printablePart)}
-                                  title={`${row.kind} · Click to focus ${row.printablePart}`}
+                                  onClick={() => openPartDetail(row.printablePart)}
+                                  title={`Inspect ${getPartLabel(row.printablePart)}`}
                                 >
-                                  <td className="mono">{row.printablePart}</td>
-                                  <td className="mono">{row.hardwarePart}</td>
+                                  <td>{getPartLabel(row.printablePart)}</td>
+                                  <td>{getPartLabel(row.hardwarePart)}</td>
                                   <td className="mono" style={{ textAlign: 'right' }}>
                                     <span className={`dfm-gap-pill ${row.pass ? 'ok' : 'err'}`}>
                                       {row.clearanceMm.toFixed(2)}mm
@@ -1440,10 +1732,10 @@ export const App: React.FC = () => {
 
                       {activeDfm.fixes.length > 0 && (
                         <div className="dfm-fixes-box">
-                          <div className="dfm-sublabel">Actionable Fixes</div>
+                          <div className="dfm-sublabel">Suggested Fixes</div>
                           {activeDfm.fixes.map((fix, idx) => (
                             <div key={idx} className="dfm-fix-line">
-                              • {fix}
+                              • {cleanHumanText(fix)}
                             </div>
                           ))}
                         </div>
@@ -1454,7 +1746,7 @@ export const App: React.FC = () => {
                   {/* ACTIVE DESIGN CONSTRAINTS SUMMARY */}
                   <div className="card-item dfm-constraints-card">
                     <div className="section-header">
-                      <span>Design Constraints</span>
+                      <span>Constraints</span>
                       <span className="mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
                         {project.buildVolumeMm.x}×{project.buildVolumeMm.y}×{project.buildVolumeMm.z}mm
                       </span>
@@ -1469,7 +1761,7 @@ export const App: React.FC = () => {
                         <span className="metric-val">{activeConstraints.minWallMm.toFixed(2)}mm</span>
                       </div>
                       <div className="metric-tile">
-                        <span className="metric-label">HW Clearance</span>
+                        <span className="metric-label">Clearance</span>
                         <span className="metric-val">
                           ≥ {activeConstraints.minHardwareClearanceMm.toFixed(2)}mm
                         </span>
@@ -1501,7 +1793,7 @@ export const App: React.FC = () => {
                   </div>
 
                   <div className="section-header" style={{ marginTop: 4 }}>
-                    <span>3D Review Pins ({openPins.length} open)</span>
+                    <span>Notes ({openPins.length})</span>
                     {unsentPinsCount > 0 && (
                       <button
                         type="button"
@@ -1509,15 +1801,14 @@ export const App: React.FC = () => {
                         style={{ padding: '2px 7px', fontSize: 11 }}
                         onClick={() => void handleSendAllToAgent()}
                       >
-                        <Send size={11} /> Queue ({unsentPinsCount})
+                        <Send size={11} /> Send ({unsentPinsCount})
                       </button>
                     )}
                   </div>
 
                   {project.annotations.length === 0 ? (
                     <div className="card-item" style={{ color: 'var(--text-secondary)', fontSize: 12 }}>
-                      No feedback pins yet. Type in the bottom bar and hit Enter (or Shift+Click any mesh to
-                      target exact mm).
+                      No notes yet.
                     </div>
                   ) : (
                     [...project.annotations].reverse().map((pin) => (
@@ -1534,8 +1825,9 @@ export const App: React.FC = () => {
                         }}
                       >
                         <div className="card-row">
-                          <span className="mono" style={{ fontSize: 10.5, color: '#fcd34d' }}>
-                            {pin.partId ? `${pin.partId} · ` : ''}[{pin.positionMm.join(', ')}]
+                          <span style={{ fontSize: 11, color: '#fcd34d', fontWeight: 500 }}>
+                            {pin.partId ? getPartLabel(pin.partId) : 'All parts'} ·{' '}
+                            <span style={{ color: 'var(--text-muted)' }}>{formatAuthorLabel(pin.author)}</span>
                           </span>
                           <span
                             className={`role-pill ${
@@ -1546,13 +1838,15 @@ export const App: React.FC = () => {
                                   : 'role-hardware'
                             }`}
                           >
-                            {pin.status.replace(/_/g, ' ')}
+                            {formatPinStatus(pin.status)}
                           </span>
                         </div>
                         <div style={{ fontSize: 12 }}>{pin.text}</div>
                         {pin.resolutionNote && (
                           <div style={{ fontSize: 11, color: '#86efac' }}>
-                            Resolved ({pin.resolvedInRevisionId}): {pin.resolutionNote}
+                            Resolved
+                            {pin.resolvedInRevisionId ? ` (${formatRevById(pin.resolvedInRevisionId)})` : ''}:{' '}
+                            {cleanHumanText(pin.resolutionNote)}
                           </div>
                         )}
                         {pin.status !== 'resolved' && (
@@ -1561,9 +1855,9 @@ export const App: React.FC = () => {
                               <button
                                 type="button"
                                 style={{ padding: '2px 7px', fontSize: 11 }}
-                                onClick={() => handleSelectPart(pin.partId)}
+                                onClick={() => openPartDetail(pin.partId!)}
                               >
-                                Focus
+                                Inspect
                               </button>
                             )}
                             <button
@@ -1571,7 +1865,7 @@ export const App: React.FC = () => {
                               style={{ padding: '2px 7px', fontSize: 11 }}
                               onClick={() =>
                                 void apiPost(`/api/annotations/${encodeURIComponent(pin.id)}/resolve`, {
-                                  resolutionNote: 'Resolved in Oversight UI',
+                                  resolutionNote: 'Resolved',
                                 })
                               }
                             >
@@ -1586,7 +1880,7 @@ export const App: React.FC = () => {
                   {activeRevision && (
                     <>
                       <div className="section-header" style={{ marginTop: 4 }}>
-                        <span>Fitment & Clearance Lint</span>
+                        <span>Geometry</span>
                       </div>
                       {activeRevision.metrics.lintIssues.length === 0 ? (
                         <div className="card-item" style={{ borderColor: 'rgba(34,197,94,0.3)' }}>
@@ -1599,7 +1893,7 @@ export const App: React.FC = () => {
                               fontSize: 12,
                             }}
                           >
-                            <CheckCircle2 size={14} /> Watertight · 0 Hardware Collisions
+                            <CheckCircle2 size={14} /> Watertight · No collisions
                           </span>
                         </div>
                       ) : (
@@ -1616,17 +1910,22 @@ export const App: React.FC = () => {
                           >
                             <div className="card-row">
                               <strong
-                                className="mono"
                                 style={{
-                                  fontSize: 11,
+                                  fontSize: 11.5,
                                   color: issue.severity === 'error' ? '#fca5a5' : '#fcd34d',
                                 }}
                               >
-                                {issue.code}
+                                {issue.code.replace(/_/g, ' ')}
                               </strong>
-                              {issue.part && <span className="mono" style={{ fontSize: 10.5 }}>{issue.part}</span>}
+                              {issue.part && (
+                                <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                                  {getPartLabel(issue.part)}
+                                </span>
+                              )}
                             </div>
-                            <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{issue.message}</span>
+                            <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                              {cleanHumanText(issue.message)}
+                            </span>
                           </div>
                         ))
                       )}
@@ -1637,16 +1936,16 @@ export const App: React.FC = () => {
                     <details className="drawer-details">
                       <summary>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                          <Activity size={11} /> Recent MCP Activity ({project.activity.length})
+                          <Activity size={11} /> Activity ({project.activity.length})
                         </span>
                       </summary>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                         {project.activity.slice(0, 8).map((ev) => (
                           <div key={ev.id} style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                            <span className="mono" style={{ fontSize: 10.5, color: '#f59e0b' }}>
-                              {ev.tool ?? ev.source}
+                            <span style={{ fontWeight: 600, color: '#f59e0b' }}>
+                              {formatAuthorLabel(ev.source)}
                             </span>{' '}
-                            {ev.summary}
+                            {cleanHumanText(ev.summary)}
                           </div>
                         ))}
                       </div>
@@ -1659,22 +1958,21 @@ export const App: React.FC = () => {
               {uiState.activeDrawer === 'alerts' && (
                 <>
                   <div className="section-header">
-                    <span>{unackAlerts.length} Unacknowledged</span>
+                    <span>{unackAlerts.length} Unread</span>
                     {unackAlerts.length > 0 && (
                       <button
                         type="button"
                         style={{ padding: '2px 7px', fontSize: 11 }}
                         onClick={() => void apiPost('/api/alerts/ack-all')}
                       >
-                        Ack All
+                        Clear All
                       </button>
                     )}
                   </div>
 
                   {project.alerts.length === 0 ? (
                     <div className="card-item" style={{ color: 'var(--text-secondary)', fontSize: 12 }}>
-                      All clear. Critical collisions, thin walls, stale slices, and printer faults surface here
-                      automatically.
+                      No alerts.
                     </div>
                   ) : (
                     project.alerts.map((alert) => (
@@ -1705,11 +2003,13 @@ export const App: React.FC = () => {
                             />
                             {alert.title}
                           </strong>
-                          <span className="mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                            {alert.category.toUpperCase()}
+                          <span style={{ fontSize: 10.5, color: 'var(--text-muted)', textTransform: 'capitalize' }}>
+                            {alert.category}
                           </span>
                         </div>
-                        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{alert.message}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                          {cleanHumanText(alert.message)}
+                        </div>
                         <div className="card-row">
                           <span className="mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
                             {new Date(alert.createdAt).toLocaleTimeString()}
@@ -1727,10 +2027,10 @@ export const App: React.FC = () => {
                                   if (res.prompt) {
                                     navigator.clipboard?.writeText(res.prompt).catch(() => {});
                                   }
-                                  showToast('Escalated alert to agent MCP queue');
+                                  showToast('Sent alert to AI Agent');
                                 }}
                               >
-                                <Send size={10} /> Escalate
+                                <Send size={10} /> Send to Agent
                               </button>
                             )}
                             {!alert.acknowledged && (
@@ -1741,7 +2041,7 @@ export const App: React.FC = () => {
                                   void apiPost(`/api/alerts/${encodeURIComponent(alert.id)}/ack`)
                                 }
                               >
-                                Ack
+                                Dismiss
                               </button>
                             )}
                           </div>
@@ -1752,28 +2052,27 @@ export const App: React.FC = () => {
                 </>
               )}
 
-              {/* DRAWER: SLICER & HUMAN SAFETY GATE */}
+              {/* DRAWER: SLICER */}
               {uiState.activeDrawer === 'slice' && activeRevision && (
                 <>
                   <div className="card-item">
                     <div className="field">
-                      <label>Printable Scope</label>
+                      <label>Scope</label>
                       <select
                         value={sliceScope}
                         onChange={(e) => setSliceScope(e.target.value as 'all_printable' | 'selected_only')}
                       >
                         <option value="all_printable">
-                          All Printable ({activeRevision.metrics.printablePartCount}) — excludes{' '}
-                          {activeRevision.metrics.nonPrintablePartCount} PCB/HW
+                          All 3D Printed ({activeRevision.metrics.printablePartCount})
                         </option>
                         <option value="selected_only" disabled={!selectedPart?.printable}>
-                          Selected Only {selectedPart?.printable ? `(${selectedPart.label})` : '(none selected)'}
+                          {selectedPart?.printable ? selectedPart.label : 'Selected Part (none)'}
                         </option>
                       </select>
                     </div>
 
                     <div className="field">
-                      <label>Centauri 2 Profile</label>
+                      <label>Profile</label>
                       <select
                         value={selectedPresetId}
                         onChange={(e) => setSelectedPresetId(e.target.value)}
@@ -1792,20 +2091,22 @@ export const App: React.FC = () => {
                       disabled={sliceBusy}
                       onClick={() => void handleSlice()}
                     >
-                      <Sliders size={13} /> {sliceBusy ? 'Slicing…' : 'Slice Printable Parts'}
+                      <Sliders size={13} /> {sliceBusy ? 'Slicing…' : 'Slice'}
                     </button>
                   </div>
 
                   {latestSliceForActive && (
                     <div className="card-item">
                       <div className="card-row">
-                        <strong style={{ fontSize: 12 }}>Latest Slice ({latestSliceForActive.engine})</strong>
-                        <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                          {latestSliceForActive.id}
+                        <strong style={{ fontSize: 12 }}>
+                          Slice · {formatSlicerEngine(latestSliceForActive.engine)}
+                        </strong>
+                        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                          {latestSliceForActive.preset.filament}
                         </span>
                       </div>
-                      <div className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                        {latestSliceForActive.partIds.join(', ')}
+                      <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                        {latestSliceForActive.partIds.map((id) => getPartLabel(id)).join(', ')}
                       </div>
                       <div className="metric-grid">
                         <div className="metric-tile">
@@ -1855,7 +2156,7 @@ export const App: React.FC = () => {
                         />
                         <span>
                           <ShieldCheck size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                          Build plate clear & filament loaded
+                          Bed clear &amp; filament ready
                         </span>
                       </label>
 
@@ -1865,20 +2166,20 @@ export const App: React.FC = () => {
                         disabled={!latestSliceForActive.approvedForPrint}
                         onClick={() => void handleStartPrint(latestSliceForActive.id)}
                       >
-                        <Play size={13} /> Upload LAN & Start Print
+                        <Play size={13} /> Start Print
                       </button>
                     </div>
                   )}
                 </>
               )}
 
-              {/* DRAWER: PRINTER TELEMETRY & CAMERA */}
+              {/* DRAWER: PRINTER */}
               {uiState.activeDrawer === 'printer' && (
                 <>
                   <div className="camera-frame">
                     <img
                       src={`/api/printer/camera/snapshot?t=${cameraTick}`}
-                      alt="Elegoo Centauri 2 chamber camera"
+                      alt="Printer chamber camera"
                     />
                     <div className="camera-overlay-actions">
                       <button type="button" onClick={() => setCameraTick((t) => t + 1)}>
@@ -1899,7 +2200,7 @@ export const App: React.FC = () => {
 
                   <div className="card-item">
                     <div className="card-row">
-                      <strong style={{ fontSize: 12 }}>{telemetry.activeFile ?? 'Idle — Ready'}</strong>
+                      <strong style={{ fontSize: 12 }}>{telemetry.activeFile ?? 'Idle'}</strong>
                       <span className="mono">{telemetry.progressPercent.toFixed(1)}%</span>
                     </div>
                     <div className="progress-track">
@@ -1972,7 +2273,7 @@ export const App: React.FC = () => {
                   {telemetry.canvasSlots && (
                     <div className="card-item">
                       <div className="section-header">
-                        <span>CANVAS Spools</span>
+                        <span>Spools</span>
                       </div>
                       {telemetry.canvasSlots.map((slot) => (
                         <div key={slot.slot} className="card-row" style={{ fontSize: 11.5 }}>
@@ -1994,7 +2295,7 @@ export const App: React.FC = () => {
                   {telemetry.mode === 'mock' && (
                     <div className="card-item">
                       <div className="section-header">
-                        <span>Fault Test Toggles (Sim)</span>
+                        <span>Test Faults</span>
                       </div>
                       <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                         <button
@@ -2052,14 +2353,14 @@ export const App: React.FC = () => {
                   {printerForm && (
                     <details className="drawer-details">
                       <summary>
-                        <span>LAN Connection</span>
+                        <span>Connection</span>
                         <span className="mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                          {telemetry.mode === 'mock' ? 'SIM' : telemetry.host}
+                          {telemetry.mode === 'mock' ? 'Simulated' : telemetry.host}
                         </span>
                       </summary>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                         <div className="field">
-                          <label>Adapter Mode</label>
+                          <label>Mode</label>
                           <select
                             value={printerForm.mode}
                             onChange={(e) =>
@@ -2069,8 +2370,8 @@ export const App: React.FC = () => {
                               })
                             }
                           >
-                            <option value="mock">Virtual Centauri 2 Simulator</option>
-                            <option value="cc2-mqtt">Real Centauri 2 (LAN MQTT 1883)</option>
+                            <option value="mock">Simulator</option>
+                            <option value="cc2-mqtt">Centauri 2 (LAN)</option>
                           </select>
                         </div>
 
@@ -2078,7 +2379,7 @@ export const App: React.FC = () => {
                           <>
                             <div className="field-grid">
                               <div className="field">
-                                <label>LAN / Tunnel IP</label>
+                                <label>IP Address</label>
                                 <input
                                   type="text"
                                   value={printerForm.host}
@@ -2101,7 +2402,7 @@ export const App: React.FC = () => {
                                 <label>Serial Number</label>
                                 <input
                                   type="text"
-                                  placeholder="Optional on LAN"
+                                  placeholder="Optional"
                                   value={printerForm.serialNumber ?? ''}
                                   onChange={(e) =>
                                     setPrinterForm({ ...printerForm, serialNumber: e.target.value })
@@ -2120,8 +2421,8 @@ export const App: React.FC = () => {
                                     })
                                   }
                                 >
-                                  <option value="stock">Stock (:80)</option>
-                                  <option value="opencentauri">OpenCentauri (:8080)</option>
+                                  <option value="stock">Stock</option>
+                                  <option value="opencentauri">OpenCentauri</option>
                                 </select>
                               </div>
                             </div>
@@ -2134,7 +2435,7 @@ export const App: React.FC = () => {
                                 showToast(`Found ${(res.discovered || []).length} printer(s)`);
                               }}
                             >
-                              <Cpu size={12} /> Scan LAN (UDP 52700)
+                              <Cpu size={12} /> Scan Network
                             </button>
 
                             {discoveredPrinters.map((d) => (
@@ -2159,13 +2460,15 @@ export const App: React.FC = () => {
                           onClick={async () => {
                             try {
                               await apiPost('/api/printer/config', printerForm);
-                              showToast(`Switched printer to ${printerForm.mode}`);
+                              showToast(
+                                printerForm.mode === 'mock' ? 'Switched to simulator' : 'Connected to printer',
+                              );
                             } catch (err) {
                               showToast(err instanceof Error ? err.message : String(err));
                             }
                           }}
                         >
-                          <Wrench size={12} /> Apply & Connect
+                          <Wrench size={12} /> Connect
                         </button>
                       </div>
                     </details>
@@ -2174,10 +2477,10 @@ export const App: React.FC = () => {
               )}
             </div>
           </>
-        )}
+        ) : null}
       </aside>
 
-      {/* UNIFIED FLOATING BOTTOM COMMAND / FEEDBACK BAR */}
+      {/* FLOATING BOTTOM COMMAND BAR */}
       <form
         className={`hud-command-bar ${pendingPin ? 'has-pin' : ''}`}
         onSubmit={(e) => void handleSubmitCommand(e)}
@@ -2185,35 +2488,35 @@ export const App: React.FC = () => {
         <button
           type="button"
           className={`cmd-pin-toggle ${pinMode ? 'active' : ''}`}
-          title={pinMode ? 'Pin Mode active — click 3D mesh' : 'Toggle 3D Pin Mode (or Shift+Click mesh)'}
+          title={pinMode ? 'Click a part to place pin' : 'Drop 3D pin'}
           onClick={() => setPinMode((v) => !v)}
         >
           <Crosshair size={15} />
         </button>
 
         {pendingPin ? (
-          <span className="cmd-context-pill targeted" title="Exact 3D surface pin target">
+          <span className="cmd-context-pill targeted" title="3D pin target">
             <span className="cmd-context-text">
-              {pendingPin.partId ?? 'point'} @ [
+              {pendingPin.partId ? getPartLabel(pendingPin.partId) : 'Point'} @ [
               {pendingPin.positionMm.map((n) => n.toFixed(1)).join(', ')}] mm
             </span>
             <button
               type="button"
               className="cmd-context-clear"
-              title="Clear pinned coordinate"
+              title="Clear pin"
               onClick={() => setPendingPin(null)}
             >
               <X size={11} />
             </button>
           </span>
         ) : selectedPart ? (
-          <span className="cmd-context-pill targeted" title={`Selected part: ${selectedPart.label}`}>
+          <span className="cmd-context-pill targeted" title={selectedPart.label}>
             <span className="status-dot" style={{ background: ROLE_COLORS[selectedPart.role] }} />
-            <span className="cmd-context-text">{selectedPart.id}</span>
+            <span className="cmd-context-text">{selectedPart.label}</span>
             <button
               type="button"
               className="cmd-context-clear"
-              title="Clear part selection"
+              title="Clear selection"
               onClick={() => handleSelectPart(undefined)}
             >
               <X size={11} />
@@ -2221,7 +2524,7 @@ export const App: React.FC = () => {
           </span>
         ) : (
           <span className="cmd-context-pill">
-            <span className="cmd-context-text">Assembly-wide</span>
+            <span className="cmd-context-text">All parts</span>
           </span>
         )}
 
@@ -2231,8 +2534,8 @@ export const App: React.FC = () => {
           className="cmd-input"
           placeholder={
             pinMode
-              ? 'Click any 3D part surface to drop a coordinate pin…'
-              : 'Send design change or note to agent (Enter)…'
+              ? 'Click a part to place a pin…'
+              : 'Ask AI Agent to change the design…'
           }
           value={commandText}
           onChange={(e) => setCommandText(e.target.value)}
@@ -2242,11 +2545,25 @@ export const App: React.FC = () => {
           type="submit"
           className={`cmd-submit-btn ${commandText.trim() ? 'ready' : ''}`}
           disabled={!commandText.trim() || commandBusy}
-          title="Queue note for agent (Enter)"
+          title="Send to AI Agent"
         >
           <CornerDownLeft size={14} />
         </button>
       </form>
+
+      {showLauncher && (
+        <ProjectLauncherModal
+          projects={projects}
+          activeProject={project}
+          activeVersion={formatVersion(activeRevision)}
+          activePartCount={activeRevision?.parts.length}
+          busy={projectBusy}
+          canClose={Boolean(project)}
+          onClose={() => setShowLauncher(false)}
+          onSelectProject={handleSwitchProject}
+          onCreateProject={createProjectDirect}
+        />
+      )}
 
       {showMcpModal && (
         <McpModal
@@ -2255,7 +2572,7 @@ export const App: React.FC = () => {
           nudgeConfig={project.nudgeConfig}
           onSaveNudge={async (cfg) => {
             await apiPost('/api/nudge/config', cfg);
-            showToast('Saved local nudge & alert webhook settings');
+            showToast('Notification settings saved');
           }}
         />
       )}

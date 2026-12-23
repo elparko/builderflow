@@ -4,4 +4,10 @@ dist/
 .DS_Store
 .env
 .env.local
+.env.*
 .builderflow/
+.lake/
+target/
+*.log
+shopping_links.json
+*.app/

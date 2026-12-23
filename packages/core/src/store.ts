@@ -18,6 +18,7 @@ import {
   type DesignConstraints,
   type DesignRevision,
   type DfmReport,
+  type EvaluateScultaInput,
   type NudgeConfig,
   type PartMetadataOverride,
   type PartRole,
@@ -36,6 +37,12 @@ import {
   patchScultaPart,
 } from './engines/sculta.js';
 import { verifyAssemblyDfm } from './engines/dfm.js';
+import {
+  attachLeanDfmCheck,
+  extractLeanDynamicSpec,
+  leanResultToDfmCheck,
+  runLeanVerify,
+} from './engines/lean-verify.js';
 import { importExternalModel } from './engines/solidcraft.js';
 import { findCatalogItem } from './catalog/hardware.js';
 import { sliceRevisionForCentauri2 } from './slicer/orca.js';
@@ -46,6 +53,30 @@ const execFileAsync = promisify(execFile);
 const STARTER_PROJECT_ID = 'esp32-smart-enclosure';
 const DEFAULT_PROJECT_DESCRIPTION = 'Agent-forward 3D hardware assembly & Elegoo Centauri 2 print workbench';
 const GLB_CACHE_MAX_ENTRIES = 32;
+
+export function formatNextVersion(
+  prevVersion: string | undefined,
+  revNumber: number,
+  bump: 'minor' | 'major' = 'minor',
+): string {
+  const match = prevVersion?.trim().match(/^V(\d+)\.(\d+)$/i);
+  const major = match ? Number.parseInt(match[1], 10) : 1;
+  const minor = match ? Number.parseInt(match[2], 10) : Math.max(0, revNumber - 1);
+
+  if (bump === 'major') {
+    return `V${String(major + 1).padStart(2, '0')}.00`;
+  }
+
+  if (revNumber === 1 && !prevVersion) {
+    return 'V01.01';
+  }
+
+  const nextMinor = minor + 1;
+  if (nextMinor > 99) {
+    return `V${String(major + 1).padStart(2, '0')}.00`;
+  }
+  return `V${String(major).padStart(2, '0')}.${String(nextMinor).padStart(2, '0')}`;
+}
 
 function slugifyProjectId(input: string): string {
   const slug = input
@@ -313,12 +344,23 @@ export class ProjectStore {
   }
 
   private normalizeLoadedState(raw: ProjectState, expectedId?: string): ProjectState {
+    const revisions = Array.isArray(raw.revisions) ? raw.revisions : [];
+    let prevVersion: string | undefined;
+    for (let i = 0; i < revisions.length; i += 1) {
+      const rev = revisions[i];
+      const revNum = typeof rev.revNumber === 'number' && rev.revNumber > 0 ? rev.revNumber : i + 1;
+      if (!rev.version || !/^V\d+\.\d+$/i.test(rev.version)) {
+        rev.version = formatNextVersion(prevVersion, revNum, 'minor');
+      }
+      prevVersion = rev.version;
+    }
+
     const normalized: ProjectState = {
       ...raw,
       id: raw.id || expectedId || STARTER_PROJECT_ID,
       workspaceDir: this.workspaceDir,
       buildVolumeMm: raw.buildVolumeMm ?? { ...ELEGOO_CENTAURI_2_VOLUME },
-      revisions: Array.isArray(raw.revisions) ? raw.revisions : [],
+      revisions,
       annotations: Array.isArray(raw.annotations) ? raw.annotations : [],
       slices: Array.isArray(raw.slices) ? raw.slices : [],
       alerts: Array.isArray(raw.alerts) ? raw.alerts : [],
@@ -951,7 +993,15 @@ export class ProjectStore {
       throw new Error(revisionId ? `Revision "${revisionId}" not found.` : 'No active revision to verify.');
     }
 
-    const report = this.computeDfmForRevision(rev);
+    const baseReport = this.computeDfmForRevision(rev);
+    const dynamicSpec = extractLeanDynamicSpec(
+      rev,
+      baseReport,
+      this.countOpenBlockerPins(),
+      this.state.constraints.minHardwareClearanceMm,
+    );
+    const leanResult = await runLeanVerify(rev.id, dynamicSpec);
+    const report = attachLeanDfmCheck(baseReport, leanResultToDfmCheck(leanResult));
     this.state.lastDfm = report;
     const { hasCritical } = this.syncDfmAlertsInMemory(report);
     await this.commit({ emitState: true, emitUi: hasCritical });
@@ -1172,18 +1222,14 @@ export class ProjectStore {
     }
   }
 
-  async evaluateScultaRevision(input: {
-    code: string;
-    summary: string;
-    author?: 'agent' | 'human';
-    agentClient?: string;
-    partOverrides?: Record<string, PartMetadataOverride>;
-    strict?: boolean;
-    commitGit?: boolean;
-    exportFull?: boolean;
-  }): Promise<DesignRevision> {
+  async evaluateScultaRevision(input: EvaluateScultaInput): Promise<DesignRevision> {
     const revNumber = this.state.revisions.length + 1;
     const id = `rev-${String(revNumber).padStart(4, '0')}`;
+    const version = formatNextVersion(
+      this.state.revisions.at(-1)?.version,
+      revNumber,
+      input.bump ?? 'minor',
+    );
     const outputDir = path.join(this.revisionsDir, id);
 
     this.state.uiState = {
@@ -1230,6 +1276,7 @@ export class ProjectStore {
     const revision: DesignRevision = {
       id,
       revNumber,
+      version,
       parentId: this.state.activeRevisionId,
       createdAt: new Date().toISOString(),
       author: input.author ?? 'agent',
@@ -1386,6 +1433,11 @@ export class ProjectStore {
 
     const revNumber = this.state.revisions.length + 1;
     const id = `rev-${String(revNumber).padStart(4, '0')}`;
+    const version = formatNextVersion(
+      this.state.revisions.at(-1)?.version,
+      revNumber,
+      input.bump ?? 'minor',
+    );
     const outputDir = path.join(this.revisionsDir, id);
     const summary =
       input.summary?.trim() ||
@@ -1478,6 +1530,7 @@ export class ProjectStore {
     const revision: DesignRevision = {
       id,
       revNumber,
+      version,
       parentId: this.state.activeRevisionId,
       createdAt: new Date().toISOString(),
       author: input.author ?? 'agent',
@@ -1564,6 +1617,36 @@ export class ProjectStore {
     };
   }
 
+  async bumpMajorVersion(summary?: string): Promise<DesignRevision> {
+    const active = this.getActiveRevision();
+    if (!active) {
+      throw new Error('No active revision to bump.');
+    }
+    if (!active.sourceCode) {
+      throw new Error(
+        `Active revision "${active.id}" does not have editable Sculta source code to bump.`,
+      );
+    }
+    const nextRevNumber = this.state.revisions.length + 1;
+    const nextVersion = formatNextVersion(
+      this.state.revisions.at(-1)?.version,
+      nextRevNumber,
+      'major',
+    );
+    const milestoneSummary =
+      summary?.trim() || `Major milestone ${nextVersion} (from ${active.version ?? active.id})`;
+    return this.evaluateScultaRevision({
+      code: active.sourceCode,
+      summary: milestoneSummary,
+      author: 'human',
+      agentClient: 'ui',
+      partOverrides: active.partOverrides ? structuredClone(active.partOverrides) : undefined,
+      strict: true,
+      commitGit: false,
+      bump: 'major',
+    });
+  }
+
   async importExternalPartRevision(input: {
     filePath: string;
     partId: string;
@@ -1576,6 +1659,7 @@ export class ProjectStore {
   }): Promise<DesignRevision> {
     const revNumber = this.state.revisions.length + 1;
     const id = `rev-${String(revNumber).padStart(4, '0')}`;
+    const version = formatNextVersion(this.state.revisions.at(-1)?.version, revNumber, 'minor');
     const outputDir = path.join(this.revisionsDir, id);
 
     this.state.uiState = {
@@ -1618,6 +1702,7 @@ export class ProjectStore {
     const revision: DesignRevision = {
       id,
       revNumber,
+      version,
       parentId: this.state.activeRevisionId,
       createdAt: new Date().toISOString(),
       author: input.author ?? 'agent',

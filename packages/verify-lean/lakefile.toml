@@ -1,0 +1,10 @@
+name = "builderflow-verify"
+version = "0.1.0"
+defaultTargets = ["BuilderFlow", "builderflow-verify"]
+
+[[lean_lib]]
+name = "BuilderFlow"
+
+[[lean_exe]]
+name = "builderflow-verify"
+root = "Main"

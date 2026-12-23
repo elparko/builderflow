@@ -8,14 +8,33 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import {
   DEFAULT_SLICE_PRESETS,
   HARDWARE_CATALOG,
+  LEAN_DFM_CHECK_ID,
   discoverCc2Printers,
+  extractLeanDynamicSpec,
+  resolveLeanVerifyBinary,
+  runLeanVerify,
+  verifyAssemblyDfm,
   type BuildStepInput,
   type DesignConstraints,
+  type LeanDynamicSpec,
   type ScultaArtifactKind,
   type UiControlState,
 } from '@builderflow/core';
 import type { BuilderFlowRuntime } from './runtime.js';
 import { createBuilderFlowMcpServer } from './mcp.js';
+import {
+  connectHarness,
+  disconnectHarness,
+  getHarnessStatus,
+  isHarnessId,
+} from './harness-setup.js';
+import { isValidLcscCode, loadPcbDimensions, lookupLcscPart } from './pcb.js';
+import {
+  buildShoppingList,
+  importBulkLinks,
+  setShoppingLink,
+  verifyAllShoppingLinks,
+} from './shopping.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIST_DIR = path.resolve(__dirname, '../../web/dist');
@@ -52,9 +71,15 @@ const MIME_MAP: Record<string, string> = {
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Accept, Mcp-Session-Id, If-None-Match',
+  'Access-Control-Allow-Headers': 'Content-Type, Accept, Mcp-Session-Id, If-None-Match, X-BuilderFlow-Client',
   'Access-Control-Expose-Headers': 'ETag',
 };
+
+function requestOwner(req: IncomingMessage): string | undefined {
+  const raw = req.headers['x-builderflow-client'];
+  if (!raw) return undefined;
+  return (Array.isArray(raw) ? raw[0] : raw).trim() || undefined;
+}
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   const body = JSON.stringify(payload);
@@ -175,6 +200,10 @@ export async function startDaemonServer(
     broadcast({ type: 'telemetry', data: telemetry });
   });
 
+  const unsubCoordinator = runtime.onCoordinatorChange((coordinator) => {
+    broadcast({ type: 'coordinator', data: coordinator });
+  });
+
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
     const pathname = url.pathname;
@@ -203,7 +232,48 @@ export async function startDaemonServer(
       }
 
       if (pathname === '/api/health' && req.method === 'GET') {
-        sendJson(res, 200, { ok: true, workspaceDir: runtime.workspaceDir, lanOnly: true });
+        const coord = runtime.coordinator.getSnapshot();
+        sendJson(res, 200, {
+          ok: true,
+          workspaceDir: runtime.workspaceDir,
+          lanOnly: true,
+          serverHost: coord.serverHost,
+          activeJobs: coord.activeJobs.length,
+          queuedJobs: coord.queuedJobs.length,
+          connectedClients: coord.connectedClients.length,
+        });
+        return;
+      }
+
+      if (pathname === '/api/coordinator' && req.method === 'GET') {
+        sendJson(res, 200, runtime.coordinator.getSnapshot());
+        return;
+      }
+
+      if (pathname === '/api/coordinator/lease' && req.method === 'POST') {
+        const body = await readJsonBody<{
+          lane?: 'design' | 'slicer' | 'printer';
+          owner?: string;
+          reason?: string;
+          ttlMs?: number;
+        }>(req);
+        const lane = body.lane ?? 'design';
+        const owner = body.owner?.trim() || requestOwner(req) || 'unknown-client';
+        const result = runtime.coordinator.acquireLease({
+          lane,
+          owner,
+          reason: body.reason,
+          ttlMs: body.ttlMs,
+        });
+        sendJson(res, result.ok ? 200 : 409, result);
+        return;
+      }
+
+      if (pathname === '/api/coordinator/lease' && req.method === 'DELETE') {
+        const lane = (url.searchParams.get('lane') as 'design' | 'slicer' | 'printer' | null) ?? 'design';
+        const owner = url.searchParams.get('owner') || requestOwner(req);
+        const released = runtime.coordinator.releaseLease(lane, owner);
+        sendJson(res, 200, { released, lane });
         return;
       }
 
@@ -218,15 +288,107 @@ export async function startDaemonServer(
           constraints: state.constraints,
           presets: DEFAULT_SLICE_PRESETS,
           catalog: HARDWARE_CATALOG.map(({ scultaSnippet: _s, ...meta }) => meta),
+          coordinator: runtime.coordinator.getSnapshot(),
         });
         return;
       }
 
       // Harness DFM, Design Constraints, and Fused Build-Step endpoints
+      if (pathname === '/api/pcb/dimensions' && req.method === 'GET') {
+        try {
+          const payload = await loadPcbDimensions();
+          sendJson(res, 200, {
+            board: payload.board,
+            components: payload.components,
+          });
+        } catch (err) {
+          sendJson(res, 404, {
+            error: err instanceof Error ? err.message : 'PCB dimensions unavailable',
+          });
+        }
+        return;
+      }
+
+      if (pathname === '/api/pcb/lcsc' && req.method === 'GET') {
+        const code = (url.searchParams.get('code') || '').trim();
+        if (!isValidLcscCode(code)) {
+          sendJson(res, 400, {
+            ok: false,
+            lcsc: code.toUpperCase(),
+            title: null,
+            package: null,
+            dimensionsMm: null,
+            lcscUrl: `https://www.lcsc.com/search?q=${encodeURIComponent(code)}`,
+            amazonUrl: `https://www.amazon.com/s?k=${encodeURIComponent(code)}`,
+            error: 'Invalid LCSC part code. Expected format matching /^C\\d+$/i (e.g. C2913202).',
+          });
+          return;
+        }
+        const result = await lookupLcscPart(code);
+        sendJson(res, 200, result);
+        return;
+      }
+
+      // Verified Shopping List & Part Link Matcher
+      if (pathname === '/api/shopping' && req.method === 'GET') {
+        const activeRevision = runtime.store.getActiveRevision();
+        const includePcbBom =
+          url.searchParams.get('includePcbBom') === '1' ||
+          url.searchParams.get('includePcbBom') === 'true';
+        const result = await buildShoppingList({ activeRevision, includePcbBom });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (pathname === '/api/shopping/links' && req.method === 'POST') {
+        const body = await readJsonBody<{
+          partKey?: string;
+          url?: string;
+          bulkText?: string;
+          includePcbBom?: boolean;
+        }>(req);
+        const activeRevision = runtime.store.getActiveRevision();
+        const includePcbBom = body.includePcbBom === true;
+        if (typeof body.bulkText === 'string' && body.bulkText.trim().length > 0) {
+          const result = await importBulkLinks(body.bulkText, {
+            activeRevision,
+            includePcbBom,
+          });
+          sendJson(res, 200, result);
+          return;
+        }
+        if (typeof body.partKey === 'string' && body.partKey.trim().length > 0) {
+          const result = await setShoppingLink(body.partKey.trim(), body.url ?? '', {
+            activeRevision,
+            includePcbBom,
+          });
+          sendJson(res, 200, result);
+          return;
+        }
+        sendJson(res, 400, {
+          error: 'Provide either { partKey, url } or non-empty { bulkText }.',
+        });
+        return;
+      }
+
+      if (pathname === '/api/shopping/verify' && req.method === 'POST') {
+        const body = await readJsonBody<{ includePcbBom?: boolean }>(req);
+        const activeRevision = runtime.store.getActiveRevision();
+        const includePcbBom = body.includePcbBom === true;
+        const result = await verifyAllShoppingLinks({ activeRevision, includePcbBom });
+        sendJson(res, 200, result);
+        return;
+      }
+
       if (pathname === '/api/dfm' && req.method === 'GET') {
         const revId = url.searchParams.get('revisionId') || undefined;
         const state = runtime.store.getState();
-        if (!revId && state.lastDfm && state.lastDfm.revisionId === state.activeRevisionId) {
+        if (
+          !revId &&
+          state.lastDfm &&
+          state.lastDfm.revisionId === state.activeRevisionId &&
+          state.lastDfm.checks.some((c) => c.id === LEAN_DFM_CHECK_ID)
+        ) {
           sendJson(res, 200, { dfm: state.lastDfm, constraints: state.constraints });
           return;
         }
@@ -247,6 +409,358 @@ export async function startDaemonServer(
         return;
       }
 
+      if (pathname === '/api/readiness' && req.method === 'GET') {
+        const refresh =
+          url.searchParams.get('refresh') === '1' || url.searchParams.get('refresh') === 'true';
+        const state = runtime.store.getState();
+        const activeRev = runtime.store.getActiveRevision();
+        const activeRevId = activeRev?.id ?? state.activeRevisionId ?? 'rev-0004';
+        const openBlockers = state.annotations.filter(
+          (a) => a.status !== 'resolved' && a.severity === 'blocker',
+        ).length;
+
+        // Gate 2 prep (also supplies measured clearances for dynamic Lean 4 verification)
+        let dfm =
+          !refresh && state.lastDfm && state.lastDfm.revisionId === activeRevId
+            ? state.lastDfm
+            : null;
+        if ((!dfm || refresh) && activeRev) {
+          dfm = await runtime.store.verifyRevisionDfm(activeRev.id);
+        }
+
+        // Gate 1: Formal Fit & Tolerance Proof (Lean 4)
+        const dynamicSpec = activeRev
+          ? extractLeanDynamicSpec(
+              activeRev,
+              dfm,
+              openBlockers,
+              state.constraints.minHardwareClearanceMm,
+            )
+          : undefined;
+        const leanResult = await runLeanVerify(
+          activeRevId,
+          dynamicSpec ? { dynamicSpec } : undefined,
+        );
+        const leanPass = leanResult.ok === true && leanResult.sorryCount === 0;
+        const leanGate = {
+          id: 'lean_formal',
+          label: 'Formal Fit & Tolerance Proof',
+          pass: leanPass,
+          detail: leanPass
+            ? `Lean 4${leanResult.leanVersion ? ` ${leanResult.leanVersion}` : ''} verified ${leanResult.theoremCount} theorems with 0 sorry for ${activeRevId}${leanResult.mode ? ` (${leanResult.mode})` : ''}.`
+            : leanResult.error ?? `Formal verification failed (ok=${leanResult.ok}, sorry=${leanResult.sorryCount}).`,
+          metrics: [
+            `theorems=${leanResult.theoremCount}`,
+            `sorry=${leanResult.sorryCount}`,
+            ...(leanResult.mode ? [`mode=${leanResult.mode}`] : []),
+            `fit=${Boolean(leanResult.checks?.fitVerified)}`,
+            `assembly=${Boolean(leanResult.checks?.assemblyVerified)}`,
+            `safety=${Boolean(leanResult.checks?.safetyGateVerified)}`,
+            `datum=${Boolean(leanResult.checks?.pcbDatumVerified)}`,
+            `tolerance=${Boolean(leanResult.checks?.toleranceVerified)}`,
+          ],
+        };
+
+        // Gate 2: 3D Printability & Clearances (DFM)
+        const collisionCount =
+          activeRev?.metrics.lintIssues.filter((it) => it.code === 'HARDWARE_COLLISION').length ?? 0;
+        const watertightCheck = dfm?.checks.find((c) => c.id === 'watertight');
+        const clearanceCheck = dfm?.checks.find((c) => c.id === 'hardware_clearances');
+        const isWatertight = Boolean(activeRev?.metrics.watertight) && (watertightCheck?.pass ?? false);
+        const dfmPass = Boolean(dfm?.pass) && collisionCount === 0 && isWatertight;
+        const dfmGate = {
+          id: 'dfm_3d',
+          label: '3D Printability & Clearances',
+          pass: dfmPass,
+          detail: dfmPass
+            ? `DFM score ${dfm!.score}/100 — watertight manifold, 0 hardware collisions (${clearanceCheck?.actual ?? 'clear'}).`
+            : !dfm
+              ? `No active revision DFM report available for ${activeRevId}.`
+              : `DFM pass=${dfm.pass}, score=${dfm.score}/100, collisions=${collisionCount}, watertight=${isWatertight}.`,
+          metrics: dfm
+            ? [
+                `score=${dfm.score}/100`,
+                `collisions=${collisionCount}`,
+                `watertight=${watertightCheck?.actual ?? String(isWatertight)}`,
+                `clearances=${clearanceCheck?.actual ?? 'n/a'}`,
+              ]
+            : ['dfm=missing'],
+        };
+
+        // Gate 3: Electrical, Thermal & Overhang Audit (engineering_report.json)
+        const reportCandidates = [
+          process.env.BUILDERFLOW_PCB_DIR
+            ? path.join(process.env.BUILDERFLOW_PCB_DIR, 'engineering_report.json')
+            : null,
+          path.resolve(runtime.workspaceDir, 'pcb/engineering_report.json'),
+          path.resolve(__dirname, '../../web/public/fab/pcb/engineering_report.json'),
+        ].filter((p): p is string => Boolean(p));
+        let engReport: {
+          overallStatus?: string;
+          summaryCounts?: { pass: number; warn: number; fail: number };
+          checks?: Array<{
+            id: string;
+            status: string;
+            summary?: string;
+            metrics?: Record<string, any>;
+          }>;
+        } | null = null;
+        let engReportPath: string | null = null;
+        for (const candidate of reportCandidates) {
+          try {
+            const raw = await fs.readFile(candidate, 'utf8');
+            engReport = JSON.parse(raw);
+            engReportPath = candidate;
+            break;
+          } catch {
+            // try fallback candidate
+          }
+        }
+        const engPassCount = engReport?.summaryCounts?.pass ?? 0;
+        const engWarnCount = engReport?.summaryCounts?.warn ?? 0;
+        const engFailCount = engReport?.summaryCounts?.fail ?? -1;
+        const engTotalCount = engReport?.checks?.length ?? 0;
+        const engPass = engReport !== null && engFailCount === 0;
+        const ldoCheck = engReport?.checks?.find((c) => c.id === 'ldo_thermal_budget');
+        const skewCheck = engReport?.checks?.find((c) => c.id === 'usb_diff_pair_skew');
+        const overhangCheck = engReport?.checks?.find((c) => c.id === 'fdm_overhang_analysis');
+        const comCheck = engReport?.checks?.find((c) => c.id === 'center_of_mass_stability');
+        const bomCheck = engReport?.checks?.find((c) => c.id === 'bom_sourcing_completeness');
+        const engMetrics: string[] = [];
+        if (engReport) {
+          engMetrics.push(`checks=${engPassCount}/${engTotalCount} pass (${engWarnCount} warn, ${engFailCount} fail)`);
+          if (ldoCheck?.metrics?.wifiTxPeakLoad?.tJunctionC !== undefined) {
+            engMetrics.push(`LDO peak Tj=${ldoCheck.metrics.wifiTxPeakLoad.tJunctionC}°C`);
+          }
+          if (skewCheck?.metrics?.skewMm !== undefined) {
+            engMetrics.push(`USB skew=${skewCheck.metrics.skewMm} mm`);
+          }
+          if (overhangCheck?.metrics?.supportsRecommendedOverall !== undefined) {
+            engMetrics.push(
+              `supports=${overhangCheck.metrics.supportsRecommendedOverall ? 'YES' : 'NO'}`,
+            );
+          }
+          if (comCheck?.metrics?.tipOverAngleDeg !== undefined) {
+            engMetrics.push(`tipAngle=${comCheck.metrics.tipOverAngleDeg}°`);
+          }
+          if (bomCheck?.metrics?.bomRowCount !== undefined) {
+            engMetrics.push(`BOM=${bomCheck.metrics.bomRowCount} lines`);
+          }
+        } else {
+          engMetrics.push('engineering_report.json missing');
+        }
+        const engGate = {
+          id: 'electrical_pcb',
+          label: 'Electrical, Thermal & Overhang Audit',
+          pass: engPass,
+          detail: engReport
+            ? `${engPassCount}/${engTotalCount} checks passed (${engWarnCount} warn, ${engFailCount} fail) from ${path.basename(engReportPath!)}.`
+            : 'engineering_report.json not found — run pcb/engineering_audit.mjs.',
+          metrics: engMetrics,
+        };
+
+        // Gate 4: Fab Files & Sourcing Ready
+        const pcbFabDir = process.env.BUILDERFLOW_FAB_DIR
+          ? path.join(process.env.BUILDERFLOW_FAB_DIR, 'pcb')
+          : path.resolve(__dirname, '../../web/public/fab/pcb');
+        const fallbackPartsDir = process.env.BUILDERFLOW_FAB_DIR
+          ? path.join(process.env.BUILDERFLOW_FAB_DIR, 'parts')
+          : null;
+        const activeRevDir = activeRev?.artifacts?.stlPath
+          ? path.dirname(activeRev.artifacts.stlPath)
+          : activeRev?.artifacts?.threeMfPath
+            ? path.dirname(activeRev.artifacts.threeMfPath)
+            : activeRev?.artifacts?.stepPath
+              ? path.dirname(activeRev.artifacts.stepPath)
+              : null;
+        const requiredFabFiles: Array<{ key: string; candidates: string[] }> = [
+          { key: 'gerbers.zip', candidates: [path.join(pcbFabDir, 'gerbers.zip')] },
+          { key: 'bom.csv', candidates: [path.join(pcbFabDir, 'bom.csv')] },
+          { key: 'cpl.csv', candidates: [path.join(pcbFabDir, 'cpl.csv')] },
+          {
+            key: 'esp32s3_oled_carrier.kicad_pcb',
+            candidates: [path.join(pcbFabDir, 'esp32s3_oled_carrier.kicad_pcb')],
+          },
+          {
+            key: 'enclosure_base.stl',
+            candidates: [
+              activeRevDir ? path.join(activeRevDir, 'parts', 'enclosure_base.stl') : null,
+              fallbackPartsDir ? path.join(fallbackPartsDir, 'enclosure_base.stl') : null,
+            ].filter((p): p is string => Boolean(p)),
+          },
+          {
+            key: 'enclosure_lid.stl',
+            candidates: [
+              activeRevDir ? path.join(activeRevDir, 'parts', 'enclosure_lid.stl') : null,
+              fallbackPartsDir ? path.join(fallbackPartsDir, 'enclosure_lid.stl') : null,
+            ].filter((p): p is string => Boolean(p)),
+          },
+          {
+            key: 'printable.3mf',
+            candidates: [
+              activeRev?.artifacts?.threeMfPath ?? null,
+              fallbackPartsDir ? path.join(fallbackPartsDir, 'printable.3mf') : null,
+            ].filter((p): p is string => Boolean(p)),
+          },
+          {
+            key: 'assembly.step',
+            candidates: [
+              activeRev?.artifacts?.stepPath ?? null,
+              fallbackPartsDir ? path.join(fallbackPartsDir, 'assembly.step') : null,
+            ].filter((p): p is string => Boolean(p)),
+          },
+        ];
+        const fabStatuses = await Promise.all(
+          requiredFabFiles.map(async (entry) => {
+            for (const filePath of entry.candidates) {
+              try {
+                const st = await fs.stat(filePath);
+                if (st.isFile() && st.size > 0) {
+                  return { key: entry.key, filePath, ok: true, bytes: st.size };
+                }
+              } catch {
+                // try next candidate
+              }
+            }
+            return { key: entry.key, filePath: entry.candidates[0] ?? '', ok: false, bytes: 0 };
+          }),
+        );
+        const missingFab = fabStatuses.filter((f) => !f.ok).map((f) => f.key);
+        const fabPass = missingFab.length === 0;
+        const fabGate = {
+          id: 'fab_sourcing',
+          label: 'Fab Files & Sourcing Ready',
+          pass: fabPass,
+          detail: fabPass
+            ? `All ${requiredFabFiles.length} PCB & enclosure fab deliverables present and non-empty.`
+            : `Missing or empty fab deliverables: ${missingFab.join(', ')}.`,
+          metrics: fabStatuses.map((f) => `${f.key}=${f.ok ? `${f.bytes}B` : 'MISSING'}`),
+        };
+
+        // Gate 5: Shopping List vs. Parts
+        const shopping = await buildShoppingList({ activeRevision: activeRev, includePcbBom: false });
+        const shSummary = shopping.summary;
+        const shoppingPass = shSummary.mismatch === 0 && shSummary.missing === 0;
+        const shoppingStatus: 'pass' | 'warn' | 'fail' =
+          shSummary.mismatch > 0 ? 'fail' : shSummary.missing > 0 ? 'warn' : 'pass';
+        const shoppingDetail =
+          shSummary.mismatch > 0
+            ? `${shSummary.mismatch} link mismatch${shSummary.mismatch === 1 ? '' : 'es'} — check Shop tab`
+            : shSummary.missing > 0
+              ? `${shSummary.verified}/${shSummary.total} parts linked — paste Amazon/LCSC links in Shop`
+              : shSummary.unverified > 0
+                ? `${shSummary.verified}/${shSummary.total} verified (${shSummary.unverified} unverified) — check Shop tab`
+                : `${shSummary.verified}/${shSummary.total} parts verified against BOM & hardware`;
+        const shoppingGate = {
+          id: 'shopping_verified',
+          label: 'Shopping List vs. Parts (Optional)',
+          pass: shoppingPass,
+          optional: true,
+          status: shSummary.mismatch > 0 ? 'warn' : shSummary.missing > 0 ? 'warn' : 'pass',
+          detail: shoppingDetail,
+          metrics: [
+            `verified=${shSummary.verified}/${shSummary.total}`,
+            `mismatch=${shSummary.mismatch}`,
+            `missing=${shSummary.missing}`,
+            ...(shSummary.unverified > 0 ? [`unverified=${shSummary.unverified}`] : []),
+          ],
+        };
+
+        const engineeringGates = [leanGate, dfmGate, engGate, fabGate];
+        const gates = [...engineeringGates, shoppingGate];
+        const passedCount = engineeringGates.filter((g) => g.pass).length;
+        const totalCount = engineeringGates.length;
+        const engAllPass = engineeringGates.every((g) => g.pass);
+        const verdict = engAllPass ? 'GO' : 'NO-GO';
+        const blockingLabels = engineeringGates.filter((g) => !g.pass).map((g) => g.label);
+
+        sendJson(res, 200, {
+          verdict,
+          revisionId: activeRevId,
+          version: activeRev?.version ?? null,
+          passedCount,
+          totalCount,
+          summary:
+            verdict === 'GO'
+              ? `All ${totalCount} engineering & fab gates passed — safe to order & print`
+              : `${passedCount}/${totalCount} gates passed — blocked on: ${blockingLabels.join(', ')}`,
+          gates,
+          exports: {
+            gerbers: '/fab/pcb/gerbers.zip',
+            bom: '/fab/pcb/bom.csv',
+            cpl: '/fab/pcb/cpl.csv',
+            kicad: '/fab/pcb/esp32s3_oled_carrier.kicad_pcb',
+            baseStl: `/api/revisions/${activeRevId}/artifacts/stl?part=enclosure_base`,
+            lidStl: `/api/revisions/${activeRevId}/artifacts/stl?part=enclosure_lid`,
+            printable3mf: `/api/revisions/${activeRevId}/artifacts/3mf`,
+            assemblyStep: `/api/revisions/${activeRevId}/artifacts/step`,
+          },
+        });
+        return;
+      }
+
+      if (pathname === '/api/verify/lean' && (req.method === 'GET' || req.method === 'POST')) {
+        const body =
+          req.method === 'POST'
+            ? await readJsonBody<{ rev?: string; revisionId?: string; spec?: LeanDynamicSpec }>(req)
+            : {};
+        const state = runtime.store.getState();
+        const activeRev = runtime.store.getActiveRevision();
+        const revParam =
+          (req.method === 'POST'
+            ? body.rev?.trim() || body.revisionId?.trim()
+            : url.searchParams.get('rev')?.trim()) ||
+          activeRev?.id ||
+          state.activeRevisionId ||
+          'rev-0004';
+        if (!/^[a-zA-Z0-9._-]+$/.test(revParam)) {
+          sendJson(res, 400, { ok: false, error: `Invalid revision identifier: ${revParam}` });
+          return;
+        }
+        let dynamicSpec: LeanDynamicSpec | undefined = body.spec;
+        if (!dynamicSpec) {
+          const targetRev = runtime.store.getRevision(revParam);
+          if (targetRev) {
+            const openBlockers = state.annotations.filter(
+              (a) => a.status !== 'resolved' && a.severity === 'blocker',
+            ).length;
+            const dfmForRev =
+              state.lastDfm && state.lastDfm.revisionId === targetRev.id
+                ? state.lastDfm
+                : verifyAssemblyDfm(
+                    {
+                      id: targetRev.id,
+                      parts: targetRev.parts,
+                      metrics: targetRev.metrics,
+                      buildVolumeMm: state.buildVolumeMm,
+                    },
+                    state.constraints,
+                    openBlockers,
+                  );
+            dynamicSpec = extractLeanDynamicSpec(
+              targetRev,
+              dfmForRev,
+              openBlockers,
+              state.constraints.minHardwareClearanceMm,
+            );
+          }
+        }
+        const result = await runLeanVerify(
+          revParam,
+          dynamicSpec ? { dynamicSpec } : undefined,
+        );
+        const { status: leanStatus, binaryPath, ...certificate } = result;
+        if (leanStatus === 'unavailable') {
+          sendJson(res, 500, {
+            ...certificate,
+            binary: binaryPath ?? resolveLeanVerifyBinary(),
+          });
+          return;
+        }
+        sendJson(res, certificate.ok ? 200 : 422, certificate);
+        return;
+      }
+
       if (pathname === '/api/spec' && req.method === 'GET') {
         const state = runtime.store.getState();
         sendJson(res, 200, { constraints: state.constraints, buildVolumeMm: state.buildVolumeMm });
@@ -263,7 +777,12 @@ export async function startDaemonServer(
 
       if (pathname === '/api/build-step' && req.method === 'POST') {
         const body = await readJsonBody<BuildStepInput>(req);
-        const result = await runtime.store.runBuildStep(body);
+        const result = await runtime.runDesignJob(
+          'build_step',
+          body.summary || 'Build step',
+          () => runtime.store.runBuildStep(body),
+          requestOwner(req),
+        );
         sendJson(res, 200, result);
         return;
       }
@@ -354,6 +873,67 @@ export async function startDaemonServer(
         return;
       }
 
+      if (pathname === '/api/harness/status' && req.method === 'GET') {
+        const baseUrl = `http://${opts.host === '0.0.0.0' ? '127.0.0.1' : opts.host}:${opts.port}`;
+        const status = await getHarnessStatus(runtime, `${baseUrl}/mcp`);
+        sendJson(res, 200, status);
+        return;
+      }
+
+      if (pathname === '/api/harness/connect' && req.method === 'POST') {
+        const baseUrl = `http://${opts.host === '0.0.0.0' ? '127.0.0.1' : opts.host}:${opts.port}`;
+        const body = await readJsonBody<{
+          harness?: string;
+          id?: string;
+          mcpUrl?: string;
+          webhookUrl?: string;
+        }>(req);
+        const target = body.harness ?? body.id;
+        if (!isHarnessId(target)) {
+          sendJson(res, 400, {
+            ok: false,
+            error: 'Field "harness" must be one of: antigravity, claude, cursor, webhook.',
+          });
+          return;
+        }
+        const result = await connectHarness(runtime, `${baseUrl}/mcp`, {
+          harness: target,
+          mcpUrl: body.mcpUrl,
+          webhookUrl: body.webhookUrl,
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (pathname === '/api/harness/disconnect' && req.method === 'POST') {
+        const baseUrl = `http://${opts.host === '0.0.0.0' ? '127.0.0.1' : opts.host}:${opts.port}`;
+        const body = await readJsonBody<{ harness?: string; id?: string }>(req);
+        const target = body.harness ?? body.id;
+        if (!isHarnessId(target)) {
+          sendJson(res, 400, {
+            ok: false,
+            error: 'Field "harness" must be one of: antigravity, claude, cursor, webhook.',
+          });
+          return;
+        }
+        const result = await disconnectHarness(runtime, `${baseUrl}/mcp`, target);
+        sendJson(res, 200, result);
+        return;
+      }
+
+      // Bump major hardware version (creates a clean milestone revision like V02.00)
+      if (pathname === '/api/revisions/bump-major' && req.method === 'POST') {
+        const body = await readJsonBody<{ summary?: string }>(req);
+        const rev = await runtime.runDesignJob(
+          'bump_major',
+          body.summary || 'Bump major hardware version',
+          () => runtime.store.bumpMajorVersion(body.summary),
+          requestOwner(req),
+        );
+        sendJson(res, 200, rev);
+        return;
+      }
+
       // Evaluate a Sculta revision from UI or external client
       if (pathname === '/api/revisions/eval' && req.method === 'POST') {
         const body = await readJsonBody<{
@@ -361,14 +941,22 @@ export async function startDaemonServer(
           summary?: string;
           strict?: boolean;
           commitGit?: boolean;
+          bump?: 'minor' | 'major';
         }>(req);
-        const rev = await runtime.store.evaluateScultaRevision({
-          code: body.code,
-          summary: body.summary || 'Manual Sculta edit from Oversight UI',
-          author: 'human',
-          strict: body.strict ?? true,
-          commitGit: body.commitGit ?? false,
-        });
+        const rev = await runtime.runDesignJob(
+          'design_eval',
+          body.summary || 'Manual Sculta edit from Oversight UI',
+          () =>
+            runtime.store.evaluateScultaRevision({
+              code: body.code,
+              summary: body.summary || 'Manual Sculta edit from Oversight UI',
+              author: 'human',
+              strict: body.strict ?? true,
+              commitGit: body.commitGit ?? false,
+              bump: body.bump === 'major' ? 'major' : body.bump === 'minor' ? 'minor' : undefined,
+            }),
+          requestOwner(req),
+        );
         sendJson(res, 200, rev);
         return;
       }
@@ -498,13 +1086,19 @@ export async function startDaemonServer(
           partIds?: string[];
           presetOverride?: Record<string, unknown>;
         }>(req);
-        const slice = await runtime.store.sliceRevision({
-          revisionId: body.revisionId,
-          presetId: body.presetId,
-          partIds: body.partIds,
-          presetOverride: body.presetOverride,
-          source: 'ui',
-        });
+        const slice = await runtime.runSlicerJob(
+          'slice_part',
+          `Slice ${body.revisionId}`,
+          () =>
+            runtime.store.sliceRevision({
+              revisionId: body.revisionId,
+              presetId: body.presetId,
+              partIds: body.partIds,
+              presetOverride: body.presetOverride,
+              source: 'ui',
+            }),
+          requestOwner(req),
+        );
         sendJson(res, 200, slice);
         return;
       }
@@ -538,6 +1132,7 @@ export async function startDaemonServer(
         const body = await readJsonBody<{ sliceId: string; bedLeveling?: boolean }>(req);
         const result = await runtime.uploadAndStartSlice(body.sliceId, {
           bedLeveling: body.bedLeveling ?? true,
+          owner: requestOwner(req),
         });
         sendJson(res, 200, result);
         return;
@@ -653,8 +1248,29 @@ export async function startDaemonServer(
   });
 
   const wss = new WebSocketServer({ server, path: '/ws' });
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws, req) => {
     wsClients.add(ws);
+    const clientId = `ws-${crypto.randomBytes(4).toString('hex')}`;
+    const remoteAddr = req.socket.remoteAddress || 'unknown';
+    runtime.coordinator.registerClient({
+      id: clientId,
+      label: requestOwner(req) || 'Oversight UI',
+      host: remoteAddr,
+    });
+    ws.on('message', (raw) => {
+      try {
+        const msg = JSON.parse(String(raw)) as { type?: string; label?: string; host?: string };
+        if (msg.type === 'hello') {
+          runtime.coordinator.registerClient({
+            id: clientId,
+            label: msg.label || 'Oversight UI',
+            host: msg.host || remoteAddr,
+          });
+        }
+      } catch {
+        // ignore malformed client messages
+      }
+    });
     const state = runtime.store.getState();
     ws.send(
       JSON.stringify({
@@ -668,10 +1284,14 @@ export async function startDaemonServer(
           constraints: state.constraints,
           presets: DEFAULT_SLICE_PRESETS,
           catalog: HARDWARE_CATALOG.map(({ scultaSnippet: _s, ...meta }) => meta),
+          coordinator: runtime.coordinator.getSnapshot(),
         },
       }),
     );
-    ws.on('close', () => wsClients.delete(ws));
+    ws.on('close', () => {
+      wsClients.delete(ws);
+      runtime.coordinator.unregisterClient(clientId);
+    });
   });
 
   await new Promise<void>((resolve) => {
@@ -685,6 +1305,7 @@ export async function startDaemonServer(
       unsubUi();
       unsubProjectSwitch();
       unsubTelemetry();
+      unsubCoordinator();
       for (const ws of wsClients) {
         ws.close();
       }

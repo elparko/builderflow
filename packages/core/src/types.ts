@@ -179,6 +179,7 @@ export type RevisionStatus =
 export interface DesignRevision {
   id: string;
   revNumber: number;
+  version?: string;
   parentId?: string;
   createdAt: string;
   author: 'agent' | 'human';
@@ -358,7 +359,7 @@ export type AgentCyclePhase =
   | 'monitoring'
   | 'iterating';
 
-export type UiDrawerKind = 'none' | 'parts' | 'review' | 'alerts' | 'slice' | 'printer';
+export type UiDrawerKind = 'none' | 'parts' | 'shop' | 'review' | 'alerts' | 'slice' | 'printer';
 
 export interface UiControlState {
   cameraPreset: 'iso' | 'top' | 'front' | 'right' | 'custom';
@@ -438,6 +439,18 @@ export interface SurgicalPartEditInput {
   directive?: string;
 }
 
+export interface EvaluateScultaInput {
+  code: string;
+  summary: string;
+  author?: 'agent' | 'human';
+  agentClient?: string;
+  partOverrides?: Record<string, PartMetadataOverride>;
+  strict?: boolean;
+  commitGit?: boolean;
+  exportFull?: boolean;
+  bump?: 'minor' | 'major';
+}
+
 export interface BuildStepInput {
   code?: string;
   partEdit?: SurgicalPartEditInput;
@@ -452,6 +465,7 @@ export interface BuildStepInput {
   partIds?: string[];
   focusPartId?: string | null;
   commitGit?: boolean;
+  bump?: 'minor' | 'major';
 }
 
 export interface BuildStepResult {

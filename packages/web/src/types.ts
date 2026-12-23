@@ -83,6 +83,7 @@ export interface AssemblyPart {
 export interface DesignRevision {
   id: string;
   revNumber: number;
+  version?: string;
   parentId?: string;
   createdAt: string;
   author: 'agent' | 'human';
@@ -235,7 +236,66 @@ export interface BuildAlert {
   escalatedToAgent?: boolean;
 }
 
-export type DrawerTab = 'none' | 'parts' | 'review' | 'alerts' | 'slice' | 'printer';
+export type DrawerTab = 'none' | 'parts' | 'shop' | 'review' | 'alerts' | 'slice' | 'printer';
+
+export type ShoppingCategory = 'hardware' | 'pcb_bom';
+export type ShoppingLinkStatus = 'verified' | 'mismatch' | 'unverified';
+
+export interface SavedShoppingLink {
+  url: string;
+  vendor: string;
+  verifiedAt: string;
+  status: ShoppingLinkStatus;
+  reason: string;
+  pageTitle: string | null;
+}
+
+export interface ShoppingItem {
+  partKey: string;
+  category: ShoppingCategory;
+  name: string;
+  qty: number;
+  spec: string;
+  refs?: string[];
+  value?: string;
+  footprint?: string;
+  lcsc?: string;
+  mpn?: string;
+  description?: string;
+  searchUrls: {
+    amazon: string;
+    lcsc: string;
+  };
+  link: SavedShoppingLink | null;
+}
+
+export interface ShoppingSummary {
+  total: number;
+  verified: number;
+  mismatch: number;
+  unverified: number;
+  missing: number;
+}
+
+export interface ShoppingListResponse {
+  items: ShoppingItem[];
+  summary: ShoppingSummary;
+  pcbBomCount: number;
+  imported?: {
+    totalUrls: number;
+    matched: number;
+    unmatched: number;
+    assignments: Array<{
+      url: string;
+      partKey: string;
+      partName: string;
+      score: number;
+      status: ShoppingLinkStatus;
+      reason: string;
+    }>;
+    unmatchedUrls: string[];
+  };
+}
 
 export type AgentCyclePhase =
   | 'idle'
@@ -270,8 +330,35 @@ export interface ProjectSummary {
   id: string;
   name: string;
   description?: string;
+  version?: string;
+  revNumber?: number;
+  activeRevisionId?: string;
+  partCount?: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export function formatVersion(rev?: { version?: string; revNumber?: number; id?: string }): string {
+  if (!rev) return 'V—';
+  if (typeof rev.version === 'string' && rev.version.trim()) {
+    return rev.version.trim();
+  }
+  if (typeof rev.revNumber === 'number' && Number.isFinite(rev.revNumber) && rev.revNumber >= 0) {
+    return `V01.${String(Math.floor(rev.revNumber)).padStart(2, '0')}`;
+  }
+  if (rev.id) {
+    const trimmed = rev.id.trim();
+    const revMatch = /^rev-0*(\d+)$/i.exec(trimmed);
+    if (revMatch) {
+      return `V01.${String(Number(revMatch[1])).padStart(2, '0')}`;
+    }
+    const verMatch = /^v(\d+)\.(\d+)$/i.exec(trimmed);
+    if (verMatch) {
+      return `V${String(Number(verMatch[1])).padStart(2, '0')}.${String(Number(verMatch[2])).padStart(2, '0')}`;
+    }
+    return trimmed;
+  }
+  return 'V—';
 }
 
 export interface ProjectState {

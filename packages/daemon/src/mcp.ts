@@ -11,6 +11,7 @@ import {
   type UiControlState,
 } from '@builderflow/core';
 import type { BuilderFlowRuntime } from './runtime.js';
+import { loadPcbDimensions } from './pcb.js';
 
 function jsonText(data: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return {
@@ -209,20 +210,26 @@ export function createBuilderFlowMcpServer(runtime: BuilderFlowRuntime): McpServ
       commitGit: z.boolean().optional().default(false),
     },
     async ({ code, partEdit, summary, rollbackOnFail, autoSlice, presetId, partIds, focusPartId, strict, commitGit }) => {
-      const res = await runtime.store.runBuildStep({
-        code,
-        partEdit,
-        summary,
-        author: 'agent',
-        agentClient: 'mcp',
-        rollbackOnFail,
-        autoSlice,
-        presetId,
-        partIds,
-        focusPartId,
-        strict,
-        commitGit,
-      });
+      const res = await runtime.runDesignJob(
+        'build_step',
+        summary || 'MCP build_step',
+        () =>
+          runtime.store.runBuildStep({
+            code,
+            partEdit,
+            summary,
+            author: 'agent',
+            agentClient: 'mcp',
+            rollbackOnFail,
+            autoSlice,
+            presetId,
+            partIds,
+            focusPartId,
+            strict,
+            commitGit,
+          }),
+        'mcp',
+      );
 
       return compactJsonText({
         ok: res.ok,
@@ -266,17 +273,23 @@ export function createBuilderFlowMcpServer(runtime: BuilderFlowRuntime): McpServ
       focusPartId: z.string().nullable().optional(),
     },
     async ({ partId, code, directive, summary, rollbackOnFail, strict, focusPartId }) => {
-      const res = await runtime.store.editPartSurgical({
-        partId,
-        code,
-        directive,
-        summary,
-        author: 'agent',
-        agentClient: 'mcp',
-        rollbackOnDfmFail: rollbackOnFail,
-        strict,
-        focusPartId,
-      });
+      const res = await runtime.runDesignJob(
+        'design_edit_part',
+        summary || `Edit part ${partId}`,
+        () =>
+          runtime.store.editPartSurgical({
+            partId,
+            code,
+            directive,
+            summary,
+            author: 'agent',
+            agentClient: 'mcp',
+            rollbackOnDfmFail: rollbackOnFail,
+            strict,
+            focusPartId,
+          }),
+        'mcp',
+      );
 
       const updatedPart = res.revision?.parts.find((p) => p.id === partId);
       return compactJsonText({
@@ -483,15 +496,21 @@ export function createBuilderFlowMcpServer(runtime: BuilderFlowRuntime): McpServ
       exportFull: z.boolean().optional().default(false).describe('Eagerly export STEP/STL/3MF/PNG/SVG instead of fast-path'),
     },
     async ({ code, summary, agentClient, strict, commitGit, exportFull }) => {
-      const rev = await runtime.store.evaluateScultaRevision({
-        code,
-        summary,
-        author: 'agent',
-        agentClient: agentClient ?? 'mcp',
-        strict,
-        commitGit,
-        exportFull,
-      });
+      const rev = await runtime.runDesignJob(
+        'design_eval',
+        summary || 'MCP design_eval',
+        () =>
+          runtime.store.evaluateScultaRevision({
+            code,
+            summary,
+            author: 'agent',
+            agentClient: agentClient ?? 'mcp',
+            strict,
+            commitGit,
+            exportFull,
+          }),
+        agentClient ?? 'mcp',
+      );
       const dfm = runtime.store.getState().lastDfm;
 
       return jsonText({
@@ -692,13 +711,19 @@ export function createBuilderFlowMcpServer(runtime: BuilderFlowRuntime): McpServ
       if (infillPercent !== undefined) presetOverride.infillPercent = infillPercent;
       if (enableSupports !== undefined) presetOverride.enableSupports = enableSupports;
 
-      const slice = await runtime.store.sliceRevision({
-        revisionId: targetId,
-        presetId,
-        presetOverride,
-        partIds,
-        source: 'mcp',
-      });
+      const slice = await runtime.runSlicerJob(
+        'slice_part',
+        `MCP slice ${targetId}`,
+        () =>
+          runtime.store.sliceRevision({
+            revisionId: targetId,
+            presetId,
+            presetOverride,
+            partIds,
+            source: 'mcp',
+          }),
+        'mcp',
+      );
       return jsonText({
         slice,
         availablePresets: DEFAULT_SLICE_PRESETS.map((p) => ({ id: p.id, name: p.name })),
@@ -934,7 +959,7 @@ export function createBuilderFlowMcpServer(runtime: BuilderFlowRuntime): McpServ
       roleFilter: z.enum(['all', 'printable', 'non-printable']).optional(),
       cutEnabled: z.boolean().optional(),
       cutHeightMm: z.number().optional(),
-      activeDrawer: z.enum(['none', 'parts', 'review', 'alerts', 'slice', 'printer']).optional(),
+      activeDrawer: z.enum(['none', 'parts', 'shop', 'review', 'alerts', 'slice', 'printer']).optional(),
     },
     async ({
       cameraPreset,
@@ -1037,6 +1062,46 @@ export function createBuilderFlowMcpServer(runtime: BuilderFlowRuntime): McpServ
         },
       });
       return jsonText({ agentCycle: uiState.agentCycle, uiState });
+    },
+  );
+
+  server.tool(
+    'pcb_component_dimensions',
+    'Return exact 3D datasheet dimensions (L × W × H mm), topZMm, bbox3dMm, and keepoutNote for every component on the active PCB for enclosure, lid, and cutout design.',
+    {
+      ref: z
+        .string()
+        .optional()
+        .describe('Optional reference designator filter (e.g. "U1", "J1")'),
+    },
+    async ({ ref }) => {
+      const payload = await loadPcbDimensions();
+      const needle = ref?.trim().toUpperCase();
+      const components = (needle
+        ? payload.components.filter((c) => c.ref.toUpperCase() === needle)
+        : payload.components
+      ).map((c) => ({
+        ...c,
+        size3dMm:
+          c.zHeightMm !== null
+            ? `${c.widthMm} × ${c.heightMm} × ${c.zHeightMm} mm`
+            : `${c.widthMm} × ${c.heightMm} mm`,
+      }));
+      return jsonText({
+        source: payload.source,
+        board: payload.board,
+        componentCount: components.length,
+        components,
+      });
+    },
+  );
+
+  server.tool(
+    'coordinator_status',
+    'Inspect active/queued BuilderFlow jobs across design, slicer, and printer lanes, active leases, and connected Mac clients.',
+    {},
+    async () => {
+      return jsonText(runtime.coordinator.getSnapshot());
     },
   );
 

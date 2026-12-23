@@ -1,0 +1,724 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatedAt": "2026-12-23T02:45:56.660Z",
+  "project": "esp32-smart-enclosure",
+  "revision": "rev-0003 / PCB Rev B",
+  "board": {
+    "name": "ESP32-S3 Smart Enclosure Carrier PCB",
+    "widthMm": 66.8,
+    "heightMm": 38.8,
+    "thicknessMm": 1.6,
+    "layers": 2,
+    "componentCount": 19,
+    "netCount": 13,
+    "traceCount": 63,
+    "viaCount": 34
+  },
+  "inputs": {
+    "boardLayout": "pcb/board_layout.json",
+    "netlist": "pcb/netlist.json",
+    "bom": "pcb/bom.csv",
+    "pcbSpec": "pcb/pcb_spec.json",
+    "enclosureBaseStl": "fab-ready/parts/enclosure_base.stl",
+    "enclosureLidStl": "fab-ready/parts/enclosure_lid.stl"
+  },
+  "overallStatus": "pass",
+  "summaryCounts": {
+    "pass": 10,
+    "warn": 0,
+    "fail": 0
+  },
+  "checks": [
+    {
+      "id": "ldo_thermal_budget",
+      "name": "LDO Power & Thermal Budget (AMS1117-3.3)",
+      "category": "electrical",
+      "status": "pass",
+      "component": "U2",
+      "part": "AMS1117-3.3",
+      "footprint": "Package_TO_SOT_SMD:SOT-223-3_TabPin2",
+      "metrics": {
+        "vInV": 5,
+        "vOutV": 3.3,
+        "deltaVV": 1.7,
+        "efficiencyPercent": 66,
+        "tAmbientC": 25,
+        "rThetaJaCPerW": 62,
+        "tJMaxC": 125,
+        "tJDeratedTargetC": 105,
+        "typicalLoad": {
+          "currentMa": 150,
+          "powerW": 0.255,
+          "tJunctionC": 40.81,
+          "thermalMarginC": 84.19
+        },
+        "wifiTxPeakLoad": {
+          "currentMa": 450,
+          "powerW": 0.765,
+          "tJunctionC": 72.43,
+          "thermalMarginC": 52.57
+        },
+        "maxContinuousCurrentBeforeTjMaxA": 0.949
+      },
+      "summary": "Peak Wi-Fi TX (450 mA): 0.765 W -> Tj = 72.43 °C (52.57 °C margin below 125 °C max); typical (150 mA): 0.255 W -> Tj = 40.81 °C."
+    },
+    {
+      "id": "ipc2221_trace_ampacity",
+      "name": "IPC-2221 Trace Ampacity (1 oz Cu, ΔT = 10 °C)",
+      "category": "electrical",
+      "status": "pass",
+      "metrics": {
+        "copperWeightOz": 1,
+        "copperThicknessMil": 1.378,
+        "deltaTC": 10,
+        "requiredPeakLoadA": 0.5,
+        "formula": "I = 0.048 * ΔT^0.44 * A^0.725 (external layer, A in mil²)",
+        "nets": {
+          "VBUS_5V": {
+            "traceCount": 7,
+            "minWidthMm": 0.25,
+            "maxWidthMm": 0.45,
+            "minWidthTraceIds": [
+              "T014"
+            ],
+            "minTraceIpc2221": {
+              "widthMm": 0.25,
+              "widthMil": 9.84,
+              "areaMil2": 13.56,
+              "iMaxA": 0.875
+            },
+            "maxTraceIpc2221": {
+              "widthMm": 0.45,
+              "widthMil": 17.72,
+              "areaMil2": 24.41,
+              "iMaxA": 1.341
+            },
+            "requiredPeakA": 0.5,
+            "safetyFactor": 1.75,
+            "passes": true,
+            "note": "Minimum trace width is ESD diode clamp tap (T014 -> D1.5); main power trunk is 0.40–0.45 mm."
+          },
+          "3V3": {
+            "traceCount": 10,
+            "minWidthMm": 0.4,
+            "maxWidthMm": 0.5,
+            "minWidthTraceIds": [
+              "T022",
+              "T023",
+              "T024",
+              "T025",
+              "T026",
+              "T027"
+            ],
+            "minTraceIpc2221": {
+              "widthMm": 0.4,
+              "widthMil": 15.75,
+              "areaMil2": 21.7,
+              "iMaxA": 1.231
+            },
+            "maxTraceIpc2221": {
+              "widthMm": 0.5,
+              "widthMil": 19.69,
+              "areaMil2": 27.13,
+              "iMaxA": 1.447
+            },
+            "requiredPeakA": 0.5,
+            "safetyFactor": 2.46,
+            "passes": true
+          },
+          "GND": {
+            "traceCount": 22,
+            "minWidthMm": 0.3,
+            "maxWidthMm": 0.35,
+            "minWidthTraceIds": [
+              "T043",
+              "T045",
+              "T046",
+              "T047",
+              "T048",
+              "T049",
+              "T050",
+              "T051",
+              "T052",
+              "T053",
+              "T054",
+              "T055",
+              "T056",
+              "T057",
+              "T058",
+              "T059",
+              "T060",
+              "T061",
+              "T062",
+              "T063"
+            ],
+            "minTraceIpc2221": {
+              "widthMm": 0.3,
+              "widthMil": 11.81,
+              "areaMil2": 16.28,
+              "iMaxA": 0.999
+            },
+            "maxTraceIpc2221": {
+              "widthMm": 0.35,
+              "widthMil": 13.78,
+              "areaMil2": 18.99,
+              "iMaxA": 1.117
+            },
+            "requiredPeakA": 0.5,
+            "safetyFactor": 2,
+            "passes": true,
+            "note": "Minimum trace width applies to local F.Cu stub links into the solid B.Cu ground pour."
+          }
+        }
+      },
+      "summary": "VBUS_5V: min 0.25 mm -> 0.875 A (1.75x vs 0.5 A); 3V3: min 0.4 mm -> 1.231 A (2.46x vs 0.5 A); GND: min 0.3 mm -> 0.999 A (2x vs 0.5 A)"
+    },
+    {
+      "id": "usb_diff_pair_skew",
+      "name": "USB 2.0 Differential Pair Length & Skew",
+      "category": "electrical",
+      "status": "pass",
+      "metrics": {
+        "USB_DP": {
+          "traceIds": [
+            "T003",
+            "T005",
+            "T006",
+            "T007"
+          ],
+          "traceCount": 4,
+          "segmentCount": 10,
+          "viaCount": 2,
+          "totalLengthMm": 45.84,
+          "lengthByLayerMm": {
+            "F.Cu": 33.789,
+            "B.Cu": 12.051
+          }
+        },
+        "USB_DM": {
+          "traceIds": [
+            "T004",
+            "T008",
+            "T009",
+            "T010"
+          ],
+          "traceCount": 4,
+          "segmentCount": 10,
+          "viaCount": 2,
+          "totalLengthMm": 47.267,
+          "lengthByLayerMm": {
+            "F.Cu": 33.789,
+            "B.Cu": 13.477
+          }
+        },
+        "skewMm": 1.427,
+        "estimatedSkewPs": 8.6,
+        "viaCountMatched": true,
+        "thresholdsMm": {
+          "passLt": 1.5,
+          "warnMax": 5,
+          "failGt": 5
+        }
+      },
+      "summary": "USB_DP = 45.84 mm (2 vias), USB_DM = 47.267 mm (2 vias), skew = 1.427 mm (~8.6 ps) [PASS]."
+    },
+    {
+      "id": "boot_usbc_i2c_erc",
+      "name": "ESP32-S3 Boot / Strapping & USB-C / I2C ERC",
+      "category": "electrical",
+      "status": "pass",
+      "metrics": {
+        "enResetRc": {
+          "status": "pass",
+          "r1Ref": "R1",
+          "r1Ohms": 10000,
+          "c5Ref": "C5",
+          "c5Farads": 0.000001,
+          "tauMs": 10,
+          "minRequiredTauMs": 1,
+          "pullUpTo3V3": true,
+          "capToGnd": true,
+          "resetSwitchSw2ToGnd": true,
+          "enNetConnected": true
+        },
+        "usbcCcPulldowns": {
+          "status": "pass",
+          "cc1": {
+            "ref": "R4",
+            "ohms": 5100,
+            "expectedOhms": 5100,
+            "ok": true
+          },
+          "cc2": {
+            "ref": "R5",
+            "ohms": 5100,
+            "expectedOhms": 5100,
+            "ok": true
+          }
+        },
+        "i2cPullUps": {
+          "status": "pass",
+          "sda": {
+            "ref": "R6",
+            "ohms": 4700,
+            "expectedOhms": 4700,
+            "ok": true
+          },
+          "scl": {
+            "ref": "R7",
+            "ohms": 4700,
+            "expectedOhms": 4700,
+            "ok": true
+          }
+        },
+        "bootStrapSwitch": {
+          "status": "pass",
+          "ref": "SW1",
+          "net": "BOOT_GPIO0",
+          "mcuPin": "U1.27",
+          "switchToGnd": true
+        },
+        "usbEsdProtection": {
+          "status": "pass",
+          "ref": "D1",
+          "part": "USBLC6-2SC6",
+          "onUsbDp": true,
+          "onUsbDm": true,
+          "onVbus5V": true,
+          "onGnd": true
+        }
+      },
+      "summary": "EN_RST τ = 10 ms (R1=10000Ω, C5=1µF); USB-C CC1/CC2 5.1k=OK; I2C 4.7k pull-ups=OK; BOOT SW1=OK; ESD D1=OK."
+    },
+    {
+      "id": "decoupling_cap_proximity",
+      "name": "Decoupling Capacitor Proximity",
+      "category": "electrical",
+      "status": "pass",
+      "metrics": {
+        "targetPins": {
+          "C3": {
+            "ref": "U1",
+            "pin": "2",
+            "name": "3V3",
+            "xyMm": [
+              23.23,
+              8.75
+            ]
+          },
+          "C4": {
+            "ref": "J2",
+            "pin": "2",
+            "name": "3V3",
+            "xyMm": [
+              -1.27,
+              11.4
+            ]
+          }
+        },
+        "maxRecommendedDistanceMm": 12,
+        "capacitors": [
+          {
+            "ref": "C3",
+            "role": "MCU bypass",
+            "name": "MCU Decoupling Cap 1",
+            "value": "100nF 16V X7R",
+            "positionMm": [
+              23.8,
+              10.9
+            ],
+            "vddPinMm": [
+              23,
+              10.9
+            ],
+            "targetRef": "U1",
+            "targetPin": "2",
+            "targetPinName": "3V3",
+            "targetPinXyMm": [
+              23.23,
+              8.75
+            ],
+            "distanceToTargetCenterMm": 2.22,
+            "distanceToTargetPinMm": 2.16,
+            "distanceToU1_3V3CenterMm": 2.22,
+            "distanceToU1_3V3PinMm": 2.16,
+            "distanceToJ2_3V3PinMm": 24.28,
+            "thresholdMm": 12,
+            "status": "pass"
+          },
+          {
+            "ref": "C4",
+            "role": "OLED bypass",
+            "name": "OLED Decoupling Cap 2",
+            "value": "100nF 16V X7R",
+            "positionMm": [
+              -2.5,
+              14.8
+            ],
+            "vddPinMm": [
+              -1.7,
+              14.8
+            ],
+            "targetRef": "J2",
+            "targetPin": "2",
+            "targetPinName": "3V3",
+            "targetPinXyMm": [
+              -1.27,
+              11.4
+            ],
+            "distanceToTargetCenterMm": 3.62,
+            "distanceToTargetPinMm": 3.43,
+            "distanceToU1_3V3CenterMm": 26.43,
+            "distanceToU1_3V3PinMm": 25.65,
+            "distanceToJ2_3V3PinMm": 3.43,
+            "thresholdMm": 12,
+            "status": "pass"
+          }
+        ]
+      },
+      "summary": "C3 (MCU bypass) -> U1.2 3V3: 2.16 mm pin (2.22 mm center, ≤ 12 mm) [PASS]; C4 (OLED bypass) -> J2.2 3V3: 3.43 mm pin (3.62 mm center, ≤ 12 mm) [PASS]"
+    },
+    {
+      "id": "fdm_overhang_analysis",
+      "name": "FDM Overhang Analyzer (STL Normal Scan)",
+      "category": "mechanical",
+      "status": "pass",
+      "metrics": {
+        "enclosure_base": {
+          "file": "enclosure_base.stl",
+          "path": "fab-ready/parts/enclosure_base.stl",
+          "format": "binary",
+          "triangleCount": 1908,
+          "degenerateTriangles": 0,
+          "boundingBoxMm": {
+            "xMin": -37,
+            "yMin": -23,
+            "zMin": 0,
+            "xMax": 37,
+            "yMax": 23,
+            "zMax": 18,
+            "sizeX": 74,
+            "sizeY": 46,
+            "sizeZ": 18
+          },
+          "overhangAngleThresholdDeg": 45,
+          "overhangNormalThresholdNz": -0.7071,
+          "totalSurfaceAreaMm2": 15101.5,
+          "flatBottomAreaMm2": 3400,
+          "overhangTriangleCount": 2,
+          "overhangAreaMm2": 33.6,
+          "bridgeAreaMm2": 33.6,
+          "angledOverhangAreaMm2": 0,
+          "overhangPercentOfTotal": 0.22,
+          "overhangPercentExcludingBottom": 0.29,
+          "minOverhangZMm": 12.6,
+          "maxOverhangZMm": 12.6,
+          "topOverhangZHeightsMm": [
+            {
+              "zMm": 12.6,
+              "areaMm2": 33.6
+            }
+          ],
+          "supportsRecommended": false
+        },
+        "enclosure_lid": {
+          "file": "enclosure_lid.stl",
+          "path": "fab-ready/parts/enclosure_lid.stl",
+          "format": "binary",
+          "triangleCount": 876,
+          "degenerateTriangles": 0,
+          "boundingBoxMm": {
+            "xMin": -37,
+            "yMin": -23,
+            "zMin": 18.2,
+            "xMax": 37,
+            "yMax": 23,
+            "zMax": 22.4,
+            "sizeX": 74,
+            "sizeY": 46,
+            "sizeZ": 4.2
+          },
+          "overhangAngleThresholdDeg": 45,
+          "overhangNormalThresholdNz": -0.7071,
+          "totalSurfaceAreaMm2": 7542.4,
+          "flatBottomAreaMm2": 2974.97,
+          "overhangTriangleCount": 0,
+          "overhangAreaMm2": 0,
+          "bridgeAreaMm2": 0,
+          "angledOverhangAreaMm2": 0,
+          "overhangPercentOfTotal": 0,
+          "overhangPercentExcludingBottom": 0,
+          "minOverhangZMm": null,
+          "maxOverhangZMm": null,
+          "topOverhangZHeightsMm": [],
+          "supportsRecommended": false
+        },
+        "supportsRecommendedOverall": false
+      },
+      "summary": "Base: 33.6 mm² (0.22% of 15101.5 mm², max Z=12.6 mm, supports=NO); Lid: 0 mm² (0% of 7542.4 mm², max Z=none mm, supports=NO)."
+    },
+    {
+      "id": "heat_set_insert_boss_wall",
+      "name": "Heat-Set Insert Boss Wall Thickness (M3)",
+      "category": "mechanical",
+      "status": "pass",
+      "metrics": {
+        "bossCentersMm": [
+          [
+            -32,
+            -18
+          ],
+          [
+            32,
+            -18
+          ],
+          [
+            32,
+            18
+          ],
+          [
+            -32,
+            18
+          ]
+        ],
+        "bossOuterRadiusMm": 3.8,
+        "bossOuterDiameterMm": 7.6,
+        "insertBoreDiameterMm": 4.6,
+        "insertBoreRadiusMm": 2.3,
+        "radialWallThicknessMm": 1.5,
+        "minAcceptableWallMm": 1.2,
+        "idealRecommendedWallMm": 1.6,
+        "marginAboveMinMm": 0.3,
+        "deltaFromIdealMm": -0.1,
+        "stlDetectedWallRadiiMm": [
+          [
+            2.1,
+            3.79,
+            3.8
+          ],
+          [
+            2.1,
+            3.79,
+            3.8
+          ],
+          [
+            2.1,
+            3.79,
+            3.8
+          ],
+          [
+            2.1,
+            3.79,
+            3.8
+          ]
+        ]
+      },
+      "summary": "OD 7.6 mm (r=3.8 mm) - bore Ø4.6 mm (r=2.3 mm) = 1.5 mm radial wall (≥ 1.2 mm min, 0.1 mm under 1.6 mm ideal)."
+    },
+    {
+      "id": "firmware_pinmap_codegen",
+      "name": "PCB ↔ Firmware Pinmap Codegen",
+      "category": "firmware",
+      "status": "pass",
+      "metrics": {
+        "gpioCount": 6,
+        "duplicateGpios": false,
+        "generatedFiles": [
+          "pcb/firmware/pins.h",
+          "pcb/firmware/pins.rs"
+        ],
+        "pinmap": [
+          {
+            "net": "BOOT_GPIO0",
+            "alias": "BOOT_GPIO",
+            "gpio": 0,
+            "u1PinNum": 27,
+            "u1PinName": "GPIO0_BOOT",
+            "comment": "Net BOOT_GPIO0 (U1 pin 27 / GPIO0_BOOT) -> Active-low momentary switch SW1 to GND (download mode)"
+          },
+          {
+            "net": "LED_GPIO2",
+            "alias": "LED_GPIO",
+            "gpio": 2,
+            "u1PinNum": 38,
+            "u1PinName": "GPIO2_LED",
+            "comment": "Net LED_GPIO2 (U1 pin 38 / GPIO2_LED) -> Active-high green status LED D2 via 1k R2 to GND"
+          },
+          {
+            "net": "I2C_SDA",
+            "alias": "I2C_SDA",
+            "gpio": 8,
+            "u1PinNum": 12,
+            "u1PinName": "GPIO8_SDA",
+            "comment": "Net I2C_SDA (U1 pin 12 / GPIO8_SDA) -> SSD1306 OLED header J2.4, 4.7k pull-up R6 to 3V3"
+          },
+          {
+            "net": "I2C_SCL",
+            "alias": "I2C_SCL",
+            "gpio": 9,
+            "u1PinNum": 17,
+            "u1PinName": "GPIO9_SCL",
+            "comment": "Net I2C_SCL (U1 pin 17 / GPIO9_SCL) -> SSD1306 OLED header J2.3, 4.7k pull-up R7 to 3V3"
+          },
+          {
+            "net": "USB_DM",
+            "alias": "USB_DM",
+            "gpio": 19,
+            "u1PinNum": 13,
+            "u1PinName": "GPIO19_DM",
+            "comment": "Net USB_DM (U1 pin 13 / GPIO19_DM) -> Native USB 2.0 D- via D1 ESD to J1.A7"
+          },
+          {
+            "net": "USB_DP",
+            "alias": "USB_DP",
+            "gpio": 20,
+            "u1PinNum": 14,
+            "u1PinName": "GPIO20_DP",
+            "comment": "Net USB_DP (U1 pin 14 / GPIO20_DP) -> Native USB 2.0 D+ via D1 ESD to J1.A6"
+          }
+        ]
+      },
+      "summary": "Generated pins.h and pins.rs with 6 GPIO definitions (BOOT_GPIO=0, LED_GPIO=2, I2C_SDA=8, I2C_SCL=9, USB_DM=19, USB_DP=20)."
+    },
+    {
+      "id": "center_of_mass_stability",
+      "name": "Center of Mass & Tip-Over Stability",
+      "category": "mechanical",
+      "status": "pass",
+      "metrics": {
+        "baseFootprintMm": {
+          "x": 74,
+          "y": 46
+        },
+        "inner70LimitMm": {
+          "xAbsMax": 25.9,
+          "yAbsMax": 16.1,
+          "width": 51.8,
+          "depth": 32.2
+        },
+        "totalMassG": 44.4,
+        "centerOfMassMm": {
+          "x": 0.46,
+          "y": -0.04,
+          "z": 11.09
+        },
+        "footprintUtilizationPercent": {
+          "x": 1.23,
+          "y": 0.18,
+          "limit": 70
+        },
+        "minEdgeDistanceMm": 22.96,
+        "tipOverAngleDeg": 64.2,
+        "withinInner70Percent": true,
+        "massBreakdown": [
+          {
+            "id": "enclosure_base",
+            "label": "Enclosure base (PLA ~65% eff. fill)",
+            "massG": 16.3,
+            "posMm": [
+              0.33,
+              0,
+              6.21
+            ]
+          },
+          {
+            "id": "enclosure_lid",
+            "label": "Enclosure lid (PLA ~65% eff. fill)",
+            "massG": 10.07,
+            "posMm": [
+              0.1,
+              0,
+              20.3
+            ]
+          },
+          {
+            "id": "pcb_fr4_substrate",
+            "label": "Carrier PCB FR-4 substrate",
+            "massG": 7.67,
+            "posMm": [
+              0,
+              0,
+              7.4
+            ]
+          },
+          {
+            "id": "esp32_s3_module",
+            "label": "U1 ESP32-S3-WROOM-1-N16R8",
+            "massG": 2.5,
+            "posMm": [
+              19.25,
+              0,
+              9.8
+            ]
+          },
+          {
+            "id": "usb_c_receptacle",
+            "label": "J1 USB-C receptacle",
+            "massG": 0.8,
+            "posMm": [
+              -30.92,
+              0,
+              9.8
+            ]
+          },
+          {
+            "id": "oled_header_j2",
+            "label": "J2 1x4 riser header",
+            "massG": 0.4,
+            "posMm": [
+              0,
+              11.4,
+              10.8
+            ]
+          },
+          {
+            "id": "ldo_and_passives",
+            "label": "U2 LDO + switches + SMD passives",
+            "massG": 0.95,
+            "posMm": [
+              -10,
+              -6.75,
+              9
+            ]
+          },
+          {
+            "id": "oled_module",
+            "label": "0.96\" SSD1306 I2C OLED module",
+            "massG": 3.5,
+            "posMm": [
+              0,
+              0,
+              15
+            ]
+          },
+          {
+            "id": "m3_heat_set_inserts",
+            "label": "4x M3 brass heat-set inserts",
+            "massG": 2.2,
+            "posMm": [
+              0,
+              0,
+              14.75
+            ]
+          }
+        ]
+      },
+      "summary": "Assembled mass 44.4 g, CoM (0.46, -0.04, 11.09) mm — X=1.2% / Y=0.2% of half-footprint (limit < 70%, ±25.9 × ±16.1 mm), tip angle 64.2°."
+    },
+    {
+      "id": "bom_sourcing_completeness",
+      "name": "BOM & Sourcing Completeness",
+      "category": "sourcing",
+      "status": "pass",
+      "metrics": {
+        "bomRowCount": 19,
+        "layoutComponentCount": 19,
+        "lcscReferencedCount": 19,
+        "amazonReferencedCount": 0,
+        "incompleteRows": [],
+        "missingFromBom": []
+      },
+      "summary": "19/19 BOM lines complete (Value, Footprint, sourcing ref: 19 LCSC, 0 Amazon); 19/19 PCB components covered."
+    }
+  ]
+}
