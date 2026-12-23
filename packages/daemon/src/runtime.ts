@@ -7,7 +7,20 @@ import {
   type PrinterConfig,
   type PrinterTelemetry,
   type ProjectState,
+  type ProjectSummary,
+  type UiControlState,
 } from '@builderflow/core';
+
+function printerConfigsDiffer(a: PrinterConfig, b: PrinterConfig): boolean {
+  return (
+    a.mode !== b.mode ||
+    a.host !== b.host ||
+    a.port !== b.port ||
+    a.httpPort !== b.httpPort ||
+    a.accessCode !== b.accessCode ||
+    a.firmware !== b.firmware
+  );
+}
 
 export class BuilderFlowRuntime {
   readonly store: ProjectStore;
@@ -28,9 +41,47 @@ export class BuilderFlowRuntime {
     return this.store.onChange(listener);
   }
 
+  onUiChange(listener: (uiState: UiControlState) => void): () => void {
+    return this.store.onUiChange(listener);
+  }
+
+  onProjectSwitch(listener: (state: ProjectState, projects: ProjectSummary[]) => void): () => void {
+    return this.store.onProjectSwitch(listener);
+  }
+
   onTelemetry(listener: (telemetry: PrinterTelemetry) => void): () => void {
     this.telemetryListeners.add(listener);
     return () => this.telemetryListeners.delete(listener);
+  }
+
+  listProjects(): ProjectSummary[] {
+    return this.store.listProjects();
+  }
+
+  async createProject(input: {
+    name: string;
+    description?: string;
+    seedDemo?: boolean;
+    switchTo?: boolean;
+  }): Promise<ProjectState> {
+    return this.store.createProject(input);
+  }
+
+  async switchProject(projectIdOrName: string): Promise<ProjectState> {
+    const prevConfig = this.store.getState().printerConfig;
+    const nextState = await this.store.switchProject(projectIdOrName);
+    if (printerConfigsDiffer(prevConfig, nextState.printerConfig)) {
+      try {
+        await this.activatePrinter(nextState.printerConfig);
+      } catch {
+        // non-fatal during project switch; telemetry will reflect offline state
+      }
+    }
+    return nextState;
+  }
+
+  async updateUiState(patch: Partial<UiControlState>): Promise<UiControlState> {
+    return this.store.updateUiState(patch);
   }
 
   private lastTelemetryStatus: string = 'idle';
@@ -65,6 +116,13 @@ export class BuilderFlowRuntime {
           title: 'Print Completed',
           message: `${t.activeFile ?? 'Active job'} finished (${t.totalLayers} layers). Allow bed to cool before removing part.`,
           revisionId: t.activeRevisionId,
+        });
+        void this.store.updateUiState({
+          agentCycle: {
+            phase: 'idle',
+            message: `Print completed: ${t.activeFile ?? 'Active job'}`,
+            updatedAt: new Date().toISOString(),
+          },
         });
       }
 
@@ -189,6 +247,15 @@ export class BuilderFlowRuntime {
       totalLayers: slice.layerCount,
       estimatedTimeSec: slice.estimatedTimeSec,
       bedLeveling: opts?.bedLeveling ?? true,
+    });
+
+    await this.store.updateUiState({
+      activeDrawer: 'printer',
+      agentCycle: {
+        phase: 'printing',
+        message: `Printing ${uploaded.remoteFileName} (${slice.partIds.join(', ')})`,
+        updatedAt: new Date().toISOString(),
+      },
     });
 
     await this.store.logActivity({

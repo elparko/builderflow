@@ -1,8 +1,10 @@
 import fs from 'node:fs/promises';
+import { constants as fsConstants } from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { AssemblyPart, DesignRevision, SlicePreset, SliceResult } from '../types.js';
+import { materializeScultaArtifact } from '../engines/sculta.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -12,6 +14,8 @@ export interface SliceInput {
   /** Optional subset of printable part IDs to slice; defaults to all printable parts */
   partIds?: string[];
   outputDir: string;
+  /** Optional materializer callback to lazily generate a printable part's .3mf/.stl path on demand */
+  materializePart?: (partId: string) => Promise<string>;
 }
 
 interface DetectedSlicer {
@@ -19,34 +23,52 @@ interface DetectedSlicer {
   bin: string;
 }
 
+let cachedSlicerEnvKey: string | null = null;
+let cachedDetectedSlicer: DetectedSlicer | null = null;
+
+async function isExecutable(filePath: string): Promise<boolean> {
+  try {
+    await fs.access(filePath, fsConstants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function detectLocalSlicer(): Promise<DetectedSlicer | null> {
-  const envBin = process.env.BUILDERFLOW_SLICER_BIN;
-  if (envBin) {
-    try {
-      await fs.access(envBin);
-      const engine = envBin.toLowerCase().includes('elegoo') ? 'elegooslicer' : 'orcaslicer';
-      return { engine, bin: envBin };
-    } catch {
-      // fall through
+  const envBin = process.env.BUILDERFLOW_SLICER_BIN ?? '';
+  const pathEnv = process.env.PATH ?? '';
+  const envKey = `${envBin}|${pathEnv}`;
+  if (cachedSlicerEnvKey === envKey) {
+    return cachedDetectedSlicer;
+  }
+
+  let found: DetectedSlicer | null = null;
+  if (envBin && (await isExecutable(envBin))) {
+    const engine = envBin.toLowerCase().includes('elegoo') ? 'elegooslicer' : 'orcaslicer';
+    found = { engine, bin: envBin };
+  } else {
+    const candidates: Array<{ bin: string; engine: 'elegooslicer' | 'orcaslicer' }> = [
+      { bin: 'elegoo-slicer', engine: 'elegooslicer' },
+      { bin: 'ElegooSlicer', engine: 'elegooslicer' },
+      { bin: 'orca-slicer', engine: 'orcaslicer' },
+      { bin: 'OrcaSlicer', engine: 'orcaslicer' },
+    ];
+    const pathDirs = pathEnv.split(path.delimiter).filter(Boolean);
+    outer: for (const c of candidates) {
+      for (const dir of pathDirs) {
+        const candidatePath = path.join(dir, c.bin);
+        if (await isExecutable(candidatePath)) {
+          found = { engine: c.engine, bin: candidatePath };
+          break outer;
+        }
+      }
     }
   }
 
-  const candidates: Array<{ bin: string; engine: 'elegooslicer' | 'orcaslicer' }> = [
-    { bin: 'elegoo-slicer', engine: 'elegooslicer' },
-    { bin: 'ElegooSlicer', engine: 'elegooslicer' },
-    { bin: 'orca-slicer', engine: 'orcaslicer' },
-    { bin: 'OrcaSlicer', engine: 'orcaslicer' },
-  ];
-
-  for (const c of candidates) {
-    try {
-      await execFileAsync('which', [c.bin], { timeout: 3000 });
-      return c;
-    } catch {
-      // keep checking
-    }
-  }
-  return null;
+  cachedSlicerEnvKey = envKey;
+  cachedDetectedSlicer = found;
+  return found;
 }
 
 function parseDurationToSeconds(text: string): number {
@@ -178,9 +200,56 @@ export async function sliceRevisionForCentauri2(input: SliceInput): Promise<Slic
   }
 
   const detected = await detectLocalSlicer();
-  const inputModelPaths = selectedParts
-    .map((p) => p.threeMfPath ?? p.stlPath)
-    .filter((p): p is string => Boolean(p));
+  const inputModelPaths: string[] = [];
+
+  if (detected) {
+    const revBaseDir = input.revision.artifacts.sourcePath
+      ? path.dirname(input.revision.artifacts.sourcePath)
+      : input.outputDir;
+    const lazyPartsDir = path.join(revBaseDir, 'parts');
+
+    for (const part of selectedParts) {
+      let modelPath = part.threeMfPath ?? part.stlPath;
+      if (modelPath) {
+        try {
+          await fs.access(modelPath);
+        } catch {
+          modelPath = undefined;
+        }
+      }
+
+      if (!modelPath && input.materializePart) {
+        try {
+          modelPath = await input.materializePart(part.id);
+        } catch (err) {
+          warnings.push(
+            `Failed to lazily materialize part "${part.id}" for ${detected.engine}: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
+      } else if (!modelPath && input.revision.sourceCode) {
+        try {
+          const safeId = part.id.replace(/[^a-zA-Z0-9_-]/g, '_');
+          const outPath = path.join(lazyPartsDir, `${safeId}.3mf`);
+          await materializeScultaArtifact({
+            code: input.revision.sourceCode,
+            kind: '3mf',
+            partId: part.id,
+            outputPath: outPath,
+          });
+          part.threeMfPath = outPath;
+          modelPath = outPath;
+        } catch (err) {
+          warnings.push(
+            `Failed to materialize "${part.id}.3mf" from Sculta source: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
+      }
+
+      if (modelPath) {
+        inputModelPaths.push(modelPath);
+      }
+    }
+  }
 
   if (detected && inputModelPaths.length > 0) {
     const settingsJsonPath = path.join(input.outputDir, `${sliceId}_overrides.json`);

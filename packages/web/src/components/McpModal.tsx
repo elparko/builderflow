@@ -3,11 +3,17 @@ import { Check, Copy, Terminal, X } from 'lucide-react';
 
 interface McpModalProps {
   onClose: () => void;
+  wsConnected: boolean;
   nudgeConfig: { command?: string; webhookUrl?: string };
   onSaveNudge: (cfg: { command?: string; webhookUrl?: string }) => Promise<void>;
 }
 
-export const McpModal: React.FC<McpModalProps> = ({ onClose, nudgeConfig, onSaveNudge }) => {
+export const McpModal: React.FC<McpModalProps> = ({
+  onClose,
+  wsConnected,
+  nudgeConfig,
+  onSaveNudge,
+}) => {
   const [configData, setConfigData] = useState<{
     streamableHttpUrl: string;
     antigravityAndT3CodeHttp: unknown;
@@ -24,6 +30,14 @@ export const McpModal: React.FC<McpModalProps> = ({ onClose, nudgeConfig, onSave
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const copyText = (key: string, text: string) => {
     navigator.clipboard?.writeText(text);
     setCopied(key);
@@ -34,29 +48,32 @@ export const McpModal: React.FC<McpModalProps> = ({ onClose, nudgeConfig, onSave
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
         <div className="card-row">
-          <strong style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15 }}>
-            <Terminal size={16} color="#f59e0b" /> Connect t3code or Antigravity via MCP
-          </strong>
-          <button type="button" className="icon-btn" onClick={onClose}>
-            <X size={16} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Terminal size={15} color="#f59e0b" />
+            <strong style={{ fontSize: 14 }}>MCP & Live Agent Sync</strong>
+            <span className={`chip ${wsConnected ? 'chip-ok' : 'chip-err'}`}>
+              {wsConnected ? 'WS Live' : 'Offline'}
+            </span>
+          </div>
+          <button type="button" className="icon-btn" onClick={onClose} title="Close (Esc)">
+            <X size={15} />
           </button>
         </div>
 
         <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 12 }}>
-          BuilderFlow runs 100% locally (or over your private LAN/WireGuard/Tailscale tunnel) with zero external
-          cloud connectivity. Connect either via live Streamable HTTP (recommended — updates this 3D UI in real time)
-          or stdio:
+          100% local / private LAN MCP server. Connected agents drive camera views, part focus, callout
+          layout, project switching, slicing, and print telemetry live over WebSocket with zero clicks.
         </p>
 
         <div className="card-item">
           <div className="card-row">
-            <strong>Option A — Streamable HTTP (t3code & Antigravity Live Sync)</strong>
+            <strong style={{ fontSize: 12 }}>Streamable HTTP (Recommended — Live UI Sync)</strong>
             {configData && (
               <button
                 type="button"
                 onClick={() => copyText('http', JSON.stringify(configData.antigravityAndT3CodeHttp, null, 2))}
               >
-                {copied === 'http' ? <Check size={13} /> : <Copy size={13} />} Copy JSON
+                {copied === 'http' ? <Check size={12} /> : <Copy size={12} />} Copy
               </button>
             )}
           </div>
@@ -65,46 +82,52 @@ export const McpModal: React.FC<McpModalProps> = ({ onClose, nudgeConfig, onSave
           </pre>
         </div>
 
-        <div className="card-item">
-          <div className="card-row">
-            <strong>Option B — Local Stdio MCP</strong>
-            {configData && (
-              <button
-                type="button"
-                onClick={() => copyText('stdio', JSON.stringify(configData.stdioFallback, null, 2))}
-              >
-                {copied === 'stdio' ? <Check size={13} /> : <Copy size={13} />} Copy JSON
-              </button>
-            )}
+        <details className="drawer-details">
+          <summary>
+            <span>Local Stdio Fallback</span>
+            <span className="mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>JSON</span>
+          </summary>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              {configData && (
+                <button
+                  type="button"
+                  onClick={() => copyText('stdio', JSON.stringify(configData.stdioFallback, null, 2))}
+                >
+                  {copied === 'stdio' ? <Check size={12} /> : <Copy size={12} />} Copy
+                </button>
+              )}
+            </div>
+            <pre className="code-snippet">
+              {configData ? JSON.stringify(configData.stdioFallback, null, 2) : 'Loading…'}
+            </pre>
           </div>
-          <pre className="code-snippet">
-            {configData ? JSON.stringify(configData.stdioFallback, null, 2) : 'Loading…'}
-          </pre>
-        </div>
+        </details>
 
         <div className="card-item">
-          <strong>Optional Local Nudge & Offline Alert Webhook</strong>
+          <strong style={{ fontSize: 12 }}>Local Nudge & Offline Alert Webhook</strong>
           <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-            When you click &ldquo;Send to Agent&rdquo; or a critical print alert fires, BuilderFlow queues it in MCP
-            and can also POST to a local LAN endpoint (e.g. Home Assistant, ntfy, or a t3code bridge) or run a local CLI command.
+            Optional LAN webhook or local CLI command invoked when feedback is submitted or a critical alert fires.
           </span>
-          <div className="field">
-            <label>Local Webhook URL (LAN/Tunnel)</label>
-            <input
-              type="text"
-              placeholder="http://127.0.0.1:8090/builderflow-hook"
-              value={webhookUrl}
-              onChange={(e) => setWebhookUrl(e.target.value)}
-            />
-          </div>
-          <div className="field">
-            <label>Local CLI Nudge Command (receives handoff prompt as argument)</label>
-            <input
-              type="text"
-              placeholder="e.g. notify-send BuilderFlow"
-              value={command}
-              onChange={(e) => setCommand(e.target.value)}
-            />
+          <div className="field-grid">
+            <div className="field">
+              <label>Local Webhook URL</label>
+              <input
+                type="text"
+                placeholder="http://127.0.0.1:8090/hook"
+                value={webhookUrl}
+                onChange={(e) => setWebhookUrl(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label>CLI Nudge Command</label>
+              <input
+                type="text"
+                placeholder="e.g. notify-send BuilderFlow"
+                value={command}
+                onChange={(e) => setCommand(e.target.value)}
+              />
+            </div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <button
@@ -118,7 +141,7 @@ export const McpModal: React.FC<McpModalProps> = ({ onClose, nudgeConfig, onSave
                 onClose();
               }}
             >
-              Save Nudge Settings
+              Save Settings
             </button>
           </div>
         </div>

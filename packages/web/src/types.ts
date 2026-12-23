@@ -1,5 +1,47 @@
 export type PartRole = 'printable' | 'pcb' | 'hardware' | 'reference';
 
+export type EvalMode = 'fast' | 'full';
+
+export interface DesignConstraints {
+  nozzleMm: number;
+  minWallMm: number;
+  minHardwareClearanceMm: number;
+  requireGrounded: boolean;
+  maxPrintTimeMin?: number;
+  maxFilamentGrams?: number;
+  customRules: string[];
+}
+
+export interface DfmCheck {
+  id: string;
+  name: string;
+  pass: boolean;
+  severity: 'error' | 'warning' | 'info';
+  partId?: string;
+  actual?: string;
+  expected?: string;
+  message: string;
+  suggestedFix?: string;
+}
+
+export interface DfmHardwareClearance {
+  printablePart: string;
+  hardwarePart: string;
+  kind: string;
+  clearanceMm: number;
+  pass: boolean;
+}
+
+export interface DfmReport {
+  revisionId: string;
+  pass: boolean;
+  score: number;
+  checks: DfmCheck[];
+  hardwareClearances: DfmHardwareClearance[];
+  fixes: string[];
+  evaluatedAt: string;
+}
+
 export interface BoundingBox3D {
   min: [number, number, number];
   max: [number, number, number];
@@ -64,6 +106,7 @@ export interface DesignRevision {
     contacts: PartContact[];
   };
   status: string;
+  evalMs?: number;
 }
 
 export interface AnnotationPin {
@@ -192,6 +235,45 @@ export interface BuildAlert {
   escalatedToAgent?: boolean;
 }
 
+export type DrawerTab = 'none' | 'parts' | 'review' | 'alerts' | 'slice' | 'printer';
+
+export type AgentCyclePhase =
+  | 'idle'
+  | 'designing'
+  | 'linting'
+  | 'slicing'
+  | 'awaiting_approval'
+  | 'printing'
+  | 'monitoring'
+  | 'iterating';
+
+export interface UiControlState {
+  cameraPreset: 'iso' | 'top' | 'front' | 'right' | 'custom';
+  focusPartId?: string | null;
+  soloPartId?: string | null;
+  explodeFactor: number;
+  showLabels: boolean;
+  shading: 'shaded' | 'clay' | 'wireframe';
+  roleFilter: 'all' | 'printable' | 'non-printable';
+  cutEnabled: boolean;
+  cutHeightMm: number;
+  activeDrawer: DrawerTab;
+  labelOffsets: Record<string, { dx: number; dy: number }>;
+  agentCycle: {
+    phase: AgentCyclePhase;
+    message: string;
+    updatedAt: string;
+  };
+}
+
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  description?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ProjectState {
   id: string;
   name: string;
@@ -206,4 +288,7 @@ export interface ProjectState {
   printerConfig: PrinterConfig;
   nudgeConfig: { command?: string; webhookUrl?: string };
   activity: AgentActivityEvent[];
+  uiState: UiControlState;
+  constraints?: DesignConstraints;
+  lastDfm?: DfmReport;
 }

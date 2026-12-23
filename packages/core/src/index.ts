@@ -1,6 +1,7 @@
 export * from './types.js';
 export * from './catalog/hardware.js';
 export * from './engines/sculta.js';
+export * from './engines/dfm.js';
 export * from './engines/solidcraft.js';
 export * from './slicer/orca.js';
 export * from './printer/types.js';

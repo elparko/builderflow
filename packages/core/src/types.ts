@@ -1,6 +1,60 @@
 export type ModelingEngineKind = 'sculta' | 'solidcraft' | 'import';
 
+export type EvalMode = 'fast' | 'full';
+
+export type ScultaArtifactKind = 'glb' | 'step' | 'stl' | '3mf' | 'preview' | 'blueprint';
+
 export type PartRole = 'printable' | 'pcb' | 'hardware' | 'reference';
+
+export interface DesignConstraints {
+  nozzleMm: number;
+  minWallMm: number;
+  minHardwareClearanceMm: number;
+  requireGrounded: boolean;
+  maxPrintTimeMin?: number;
+  maxFilamentGrams?: number;
+  customRules: string[];
+}
+
+export interface DfmCheck {
+  id: string;
+  name: string;
+  pass: boolean;
+  severity: 'error' | 'warning' | 'info';
+  partId?: string;
+  actual?: string;
+  expected?: string;
+  message: string;
+  suggestedFix?: string;
+}
+
+export interface DfmHardwareClearance {
+  printablePart: string;
+  hardwarePart: string;
+  kind: string;
+  clearanceMm: number;
+  pass: boolean;
+}
+
+export interface DfmReport {
+  revisionId: string;
+  pass: boolean;
+  score: number;
+  checks: DfmCheck[];
+  hardwareClearances: DfmHardwareClearance[];
+  fixes: string[];
+  evaluatedAt: string;
+}
+
+export function createDefaultConstraints(): DesignConstraints {
+  return {
+    nozzleMm: 0.4,
+    minWallMm: 0.8,
+    minHardwareClearanceMm: 0.2,
+    requireGrounded: true,
+    customRules: [],
+  };
+}
 
 export interface BuildVolumeMm {
   x: number;
@@ -138,6 +192,7 @@ export interface DesignRevision {
   metrics: GeometryMetrics;
   artifacts: RevisionArtifactPaths;
   status: RevisionStatus;
+  evalMs?: number;
 }
 
 export interface AnnotationReply {
@@ -293,6 +348,71 @@ export interface BuildAlert {
   escalatedToAgent?: boolean;
 }
 
+export type AgentCyclePhase =
+  | 'idle'
+  | 'designing'
+  | 'linting'
+  | 'slicing'
+  | 'awaiting_approval'
+  | 'printing'
+  | 'monitoring'
+  | 'iterating';
+
+export type UiDrawerKind = 'none' | 'parts' | 'review' | 'alerts' | 'slice' | 'printer';
+
+export interface UiControlState {
+  cameraPreset: 'iso' | 'top' | 'front' | 'right' | 'custom';
+  focusPartId?: string | null;
+  soloPartId?: string | null;
+  explodeFactor: number;
+  showLabels: boolean;
+  shading: 'shaded' | 'clay' | 'wireframe';
+  roleFilter: 'all' | 'printable' | 'non-printable';
+  cutEnabled: boolean;
+  cutHeightMm: number;
+  activeDrawer: UiDrawerKind;
+  labelOffsets: Record<string, { dx: number; dy: number }>;
+  agentCycle: {
+    phase: AgentCyclePhase;
+    message: string;
+    updatedAt: string;
+  };
+}
+
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectsIndex {
+  activeProjectId: string;
+  projects: ProjectSummary[];
+}
+
+export function createDefaultUiControlState(): UiControlState {
+  return {
+    cameraPreset: 'iso',
+    focusPartId: null,
+    soloPartId: null,
+    explodeFactor: 0.55,
+    showLabels: true,
+    shading: 'shaded',
+    roleFilter: 'all',
+    cutEnabled: false,
+    cutHeightMm: 24,
+    activeDrawer: 'none',
+    labelOffsets: {},
+    agentCycle: {
+      phase: 'idle',
+      message: 'Ready for agent cycle',
+      updatedAt: new Date().toISOString(),
+    },
+  };
+}
+
 export interface ProjectState {
   id: string;
   name: string;
@@ -307,6 +427,43 @@ export interface ProjectState {
   printerConfig: PrinterConfig;
   nudgeConfig: NudgeConfig;
   activity: AgentActivityEvent[];
+  uiState: UiControlState;
+  constraints: DesignConstraints;
+  lastDfm?: DfmReport;
+}
+
+export interface SurgicalPartEditInput {
+  partId: string;
+  code: string;
+  directive?: string;
+}
+
+export interface BuildStepInput {
+  code?: string;
+  partEdit?: SurgicalPartEditInput;
+  summary?: string;
+  author?: 'agent' | 'human';
+  agentClient?: string;
+  strict?: boolean;
+  exportFull?: boolean;
+  rollbackOnFail?: boolean;
+  autoSlice?: boolean;
+  presetId?: string;
+  partIds?: string[];
+  focusPartId?: string | null;
+  commitGit?: boolean;
+}
+
+export interface BuildStepResult {
+  ok: boolean;
+  rolledBack: boolean;
+  revisionId: string;
+  activeRevisionId?: string;
+  evalMs: number;
+  dfm: DfmReport;
+  changedParts: string[];
+  slice?: SliceResult;
+  revision?: DesignRevision;
 }
 
 export const DEFAULT_SLICE_PRESETS: SlicePreset[] = [
